@@ -594,7 +594,10 @@ async function deployWorkerViaApi(accountId, token, workerName, modules, metadat
   
   // Add all module file parts with correct content type
   for (const module of modules) {
-    const moduleBlob = new Blob([module.content], { type: "application/javascript+module" });
+    const isJson = module.name.endsWith(".json");
+    const moduleBlob = new Blob([module.content], {
+      type: isJson ? "application/json" : "application/javascript+module",
+    });
     formData.append(module.name, moduleBlob, module.name);
   }
   

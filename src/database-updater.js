@@ -1,0 +1,260 @@
+import schema from "./database/schema.json" with { type: "json" };
+
+// Additive-only D1 reconciler driven by src/database/schema.json.
+// Capabilities: create databases, create tables, add columns,
+// rename tables/columns, insert default_rows into empty tables.
+// It NEVER issues DROP, DELETE, UPDATE or ALTER … DROP — there is no
+// code path that can remove anything.
+
+const CF_API = "https://api.cloudflare.com/client/v4";
+const IDENT = /^[A-Za-z_][A-Za-z0-9_-]*$/;
+const TYPE = /^[A-Za-z][A-Za-z0-9_]*( [A-Za-z][A-Za-z0-9_]*)*$/;
+
+function cfHeaders(token) {
+  if (!token) throw new Error("CLOUDFLARE_ACCOUNT_TOKEN is not configured");
+  return { Authorization: `Bearer ${token}` };
+}
+
+async function cfJson(token, path, options = {}) {
+  const response = await fetch(`${CF_API}${path}`, {
+    ...options,
+    headers: { ...cfHeaders(token), ...(options.body ? { "Content-Type": "application/json" } : {}) },
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok || body.success === false) {
+    const msg = (body.errors || []).map((e) => e.message).join("; ") || `HTTP ${response.status}`;
+    throw new Error(`Cloudflare API ${path}: ${msg}`);
+  }
+  return body.result;
+}
+
+async function listDatabases(token, accountId) {
+  const result = await cfJson(token, `/accounts/${accountId}/d1/database?per_page=100`);
+  return Array.isArray(result) ? result : [];
+}
+
+async function createDatabase(token, accountId, name) {
+  const result = await cfJson(token, `/accounts/${accountId}/d1/database`, {
+    method: "POST",
+    body: JSON.stringify({ name }),
+  });
+  return result;
+}
+
+async function d1Query(token, accountId, databaseId, sql, params = []) {
+  const result = await cfJson(
+    token,
+    `/accounts/${accountId}/d1/database/${databaseId}/query`,
+    { method: "POST", body: JSON.stringify({ sql, params }) }
+  );
+  return result?.[0]?.results || [];
+}
+
+const q = (ident) => `"${String(ident).replace(/"/g, '""')}"`;
+
+function sqlLiteral(value) {
+  if (value === null || value === undefined) return "NULL";
+  if (typeof value === "number") return Number.isFinite(value) ? String(value) : "NULL";
+  if (typeof value === "boolean") return value ? "1" : "0";
+  return `'${String(value).replace(/'/g, "''")}'`;
+}
+
+function defaultExpr(col) {
+  if (col.default_sql !== undefined && col.default_sql !== null && col.default_sql !== "") {
+    return String(col.default_sql);
+  }
+  if (col.default !== undefined && col.default !== null) return sqlLiteral(col.default);
+  return null;
+}
+
+// Column definition for CREATE TABLE — primary_key only meaningful here.
+function createColumnDef(col) {
+  const parts = [q(col.name)];
+  if (col.type) parts.push(col.type);
+  if (col.primary_key) {
+    parts.push("PRIMARY KEY");
+    const dflt = defaultExpr(col);
+    if (dflt) parts.push(`DEFAULT ${dflt}`);
+    return parts.join(" ");
+  }
+  const dflt = defaultExpr(col);
+  if (col.nullable === false) {
+    parts.push("NOT NULL");
+    if (dflt) parts.push(`DEFAULT ${dflt}`);
+  } else if (dflt) {
+    parts.push(`DEFAULT ${dflt}`);
+  }
+  return parts.join(" ");
+}
+
+// Column definition for ALTER TABLE ADD COLUMN.
+// SQLite forbids adding a NOT NULL column without a non-null default and
+// forbids adding a PRIMARY KEY — degrade gracefully instead of failing.
+function alterColumnDef(col, warnings) {
+  const parts = [q(col.name)];
+  if (col.type) parts.push(col.type);
+  const dflt = defaultExpr(col);
+  if (col.nullable === false) {
+    if (dflt) {
+      parts.push("NOT NULL", `DEFAULT ${dflt}`);
+    } else {
+      warnings.push(`colonne ${col.name}: NOT NULL sans DEFAULT impossible en ALTER — ajoutée nullable`);
+    }
+  } else if (dflt) {
+    parts.push(`DEFAULT ${dflt}`);
+  }
+  return parts.join(" ");
+}
+
+function resolveColumns(table, definitions) {
+  if (Array.isArray(table.columns)) return table.columns;
+  if (table.columns_ref && Array.isArray(definitions?.[table.columns_ref])) {
+    return definitions[table.columns_ref];
+  }
+  throw new Error(`Table ${table.name}: ni "columns" ni "columns_ref" valide`);
+}
+
+function validateIdentifier(name, kind) {
+  if (typeof name !== "string" || !IDENT.test(name)) {
+    throw new Error(`Identifiant ${kind} invalide: ${JSON.stringify(name)}`);
+  }
+}
+
+function validateType(type) {
+  if (type === undefined || type === null || type === "") return;
+  if (typeof type !== "string" || !TYPE.test(type)) {
+    throw new Error(`Type de colonne invalide: ${JSON.stringify(type)}`);
+  }
+}
+
+async function tableColumns(token, accountId, dbId, table) {
+  return d1Query(
+    token, accountId, dbId,
+    `SELECT name, "notnull", pk FROM pragma_table_info(${sqlLiteral(table)})`
+  );
+}
+
+async function tableExists(token, accountId, dbId, table) {
+  const rows = await d1Query(
+    token, accountId, dbId,
+    `SELECT name FROM sqlite_master WHERE type='table' AND name = ${sqlLiteral(table)}`
+  );
+  return rows.length > 0;
+}
+
+async function syncTable(token, accountId, dbId, table, definitions, globalReport, dbReport) {
+  validateIdentifier(table.name, "table");
+  const columns = resolveColumns(table, definitions);
+  for (const col of columns) {
+    validateIdentifier(col.name, "colonne");
+    validateType(col.type);
+  }
+
+  const entry = { name: table.name, created: false, columns_added: [], columns_renamed: [], table_renamed: false, rows_inserted: 0, warnings: [] };
+
+  // Rename path: old name exists, new doesn't → ALTER TABLE … RENAME TO.
+  if (table.renamed_from && !(await tableExists(token, accountId, dbId, table.name))) {
+    validateIdentifier(table.renamed_from, "table renommée");
+    if (await tableExists(token, accountId, dbId, table.renamed_from)) {
+      await d1Query(token, accountId, dbId,
+        `ALTER TABLE ${q(table.renamed_from)} RENAME TO ${q(table.name)}`);
+      entry.table_renamed = true;
+      globalReport.tables_renamed.push(`${table.renamed_from} → ${table.name}`);
+    }
+  }
+
+  if (!(await tableExists(token, accountId, dbId, table.name))) {
+    const defs = columns.map(createColumnDef).join(", ");
+    await d1Query(token, accountId, dbId,
+      `CREATE TABLE IF NOT EXISTS ${q(table.name)} (${defs})`);
+    entry.created = true;
+    globalReport.tables_created.push(table.name);
+  } else {
+    const existing = await tableColumns(token, accountId, dbId, table.name);
+    const existingNames = new Set(existing.map((r) => r.name));
+
+    // Column renames first so renamed columns aren't re-added.
+    for (const col of columns) {
+      if (!col.renamed_from || existingNames.has(col.name)) continue;
+      validateIdentifier(col.renamed_from, "colonne renommée");
+      if (existingNames.has(col.renamed_from)) {
+        await d1Query(token, accountId, dbId,
+          `ALTER TABLE ${q(table.name)} RENAME COLUMN ${q(col.renamed_from)} TO ${q(col.name)}`);
+        existingNames.delete(col.renamed_from);
+        existingNames.add(col.name);
+        entry.columns_renamed.push(`${col.renamed_from} → ${col.name}`);
+      }
+    }
+
+    for (const col of columns) {
+      if (existingNames.has(col.name)) continue;
+      const def = alterColumnDef(col, entry.warnings);
+      await d1Query(token, accountId, dbId,
+        `ALTER TABLE ${q(table.name)} ADD COLUMN ${def}`);
+      existingNames.add(col.name);
+      entry.columns_added.push(col.name);
+      globalReport.columns_added.push(`${table.name}.${col.name}`);
+    }
+  }
+
+  // Default rows — only into an empty table (seed semantics, never overwrite).
+  if (Array.isArray(table.default_rows) && table.default_rows.length > 0) {
+    const countRows = await d1Query(token, accountId, dbId,
+      `SELECT COUNT(*) AS c FROM ${q(table.name)}`);
+    if (Number(countRows[0]?.c || 0) === 0) {
+      const names = columns.map((c) => q(c.name)).join(", ");
+      const marks = columns.map(() => "?").join(", ");
+      for (const row of table.default_rows) {
+        if (!Array.isArray(row) || row.length !== columns.length) {
+          entry.warnings.push(`default_row ignorée (longueur ${row?.length} ≠ ${columns.length} colonnes)`);
+          continue;
+        }
+        await d1Query(token, accountId, dbId,
+          `INSERT INTO ${q(table.name)} (${names}) VALUES (${marks})`, row);
+        entry.rows_inserted += 1;
+      }
+      if (entry.rows_inserted) globalReport.rows_inserted.push(`${table.name}: ${entry.rows_inserted}`);
+    }
+  }
+
+  dbReport.tables.push(entry);
+}
+
+/**
+ * Reconcile every database described in schema.json.
+ * @returns per-database report; never throws for a single DB failure —
+ * failures are collected in report.errors.
+ */
+export async function syncDatabases({ token, accountId } = {}) {
+  if (!token) throw new Error("CLOUDFLARE_ACCOUNT_TOKEN is not configured");
+  if (!accountId) throw new Error("CLOUDFLARE_ACCOUNT_ID is not configured");
+
+  const remote = await listDatabases(token, accountId);
+  const byName = new Map(remote.map((db) => [db.name, db]));
+  const report = {
+    databases: [], databases_created: [], tables_created: [], tables_renamed: [],
+    columns_added: [], rows_inserted: [], errors: [],
+  };
+
+  for (const dbSpec of schema.databases || []) {
+    validateIdentifier(dbSpec.name, "base");
+    const dbReport = { name: dbSpec.name, uuid: null, created: false, tables: [] };
+    report.databases.push(dbReport);
+    try {
+      let db = byName.get(dbSpec.name);
+      if (!db?.uuid) {
+        db = await createDatabase(token, accountId, dbSpec.name);
+        dbReport.created = true;
+        report.databases_created.push(dbSpec.name);
+      }
+      dbReport.uuid = db.uuid;
+      for (const table of dbSpec.tables || []) {
+        await syncTable(token, accountId, db.uuid, table, schema.definitions, report, dbReport);
+      }
+    } catch (error) {
+      dbReport.error = error instanceof Error ? error.message : String(error);
+      report.errors.push(`${dbSpec.name}: ${dbReport.error}`);
+    }
+  }
+  return report;
+}
