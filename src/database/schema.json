@@ -1,0 +1,534 @@
+{
+  "version": 1,
+  "description": "Schéma déclaratif de toutes les bases D1 du projet Lumaris. Appliqué par update-client-account via /api/database. ADDITIF UNIQUEMENT : le synchroniseur peut créer des bases, tables et colonnes, renommer des tables/colonnes, et insérer des lignes par défaut dans les tables vides — il ne peut jamais rien supprimer.",
+  "conventions": {
+    "columns[].nullable": "true si la colonne accepte NULL",
+    "columns[].default": "valeur littérale utilisée quand nullable=false (ou pour tout DEFAULT)",
+    "columns[].default_sql": "expression SQL brute pour les DEFAULT calculés (ex: datetime('now'))",
+    "columns[].primary_key": "uniquement pris en compte à la création de la table",
+    "columns[].renamed_from": "ancien nom — déclenche ALTER TABLE RENAME COLUMN si la colonne manque",
+    "tables[].renamed_from": "ancien nom de table — déclenche ALTER TABLE RENAME TO",
+    "tables[].default_rows": "liste de lignes (tableaux de valeurs dans l'ordre des colonnes), insérées uniquement si la table est vide",
+    "type": "vide = colonne sans type déclaré (affinité BLOB), comme dans le schéma d'origine"
+  },
+  "definitions": {
+    "email_columns": [
+      { "name": "received_at", "type": "TEXT", "nullable": false },
+      { "name": "message_id", "type": "TEXT", "nullable": false },
+      { "name": "sender", "type": "TEXT", "nullable": false },
+      { "name": "recipients", "type": "TEXT", "nullable": true },
+      { "name": "cc", "type": "TEXT", "nullable": true },
+      { "name": "bcc", "type": "TEXT", "nullable": true },
+      { "name": "subject", "type": "TEXT", "nullable": true },
+      { "name": "text_body", "type": "TEXT", "nullable": true },
+      { "name": "html_body", "type": "TEXT", "nullable": true },
+      { "name": "headers", "type": "TEXT", "nullable": false },
+      { "name": "attachements", "type": "TEXT", "nullable": true },
+      { "name": "raw", "type": "TEXT", "nullable": false },
+      { "name": "size", "type": "REAL", "nullable": false },
+      { "name": "subdomain", "type": "TEXT", "nullable": true },
+      { "name": "ai_comments", "type": "TEXT", "nullable": true },
+      { "name": "additional_data", "type": "TEXT", "nullable": true }
+    ]
+  },
+  "databases": [
+    {
+      "name": "timetable",
+      "id": "e90910eb-6dd0-4e5e-a6d9-88cae3759dde",
+      "tables": [
+        {
+          "name": "methods",
+          "columns": [
+            { "name": "method_id", "type": "INTEGER", "nullable": false },
+            { "name": "name", "type": "TEXT", "nullable": false },
+            { "name": "description", "type": "TEXT", "nullable": true }
+          ],
+          "default_rows": [
+            [1, "Apprentissage", "Course learning / lesson intake"],
+            [2, "Révision", "Review sessions and spaced repetition"],
+            [3, "Ajout de leçon", "Importing lesson content (PDF, voice, OCR…)"],
+            [4, "Flashcards", "Flashcard generation and review"],
+            [5, "Tests & activités", "Exercise and test generation"],
+            [6, "Questions IA", "Asking the AI about the course"],
+            [7, "Évaluation", "Awaiting / taking an evaluation"]
+          ]
+        },
+        {
+          "name": "priorities",
+          "columns": [
+            { "name": "priority_id", "type": "INTEGER", "nullable": false },
+            { "name": "name", "type": "TEXT", "nullable": false },
+            { "name": "color", "type": "TEXT", "nullable": true },
+            { "name": "level", "type": "INTEGER", "nullable": true }
+          ],
+          "default_rows": [
+            [1, "Low", "#6ee7a0", 1],
+            [2, "Normal", "#8cecff", 2],
+            [3, "High", "#fbbf24", 3],
+            [4, "Urgent", "#fb7185", 4]
+          ]
+        },
+        {
+          "name": "attention_levels",
+          "columns": [
+            { "name": "attention_level_id", "type": "INTEGER", "nullable": false },
+            { "name": "name", "type": "TEXT", "nullable": false },
+            { "name": "color", "type": "TEXT", "nullable": true },
+            { "name": "level", "type": "INTEGER", "nullable": true }
+          ],
+          "default_rows": [
+            [1, "Low", "#6ee7a0", 1],
+            [2, "Medium", "#fbbf24", 2],
+            [3, "High", "#fb7185", 3]
+          ]
+        },
+        {
+          "name": "folders",
+          "columns": [
+            { "name": "folder_id", "type": "INTEGER", "nullable": false },
+            { "name": "name", "type": "TEXT", "nullable": false },
+            { "name": "path", "type": "TEXT", "nullable": false },
+            { "name": "color", "type": "TEXT", "nullable": true },
+            { "name": "icon", "type": "TEXT", "nullable": true },
+            { "name": "parent_id", "type": "INTEGER", "nullable": true }
+          ],
+          "default_rows": [
+            [1, "General", "/", "#8cecff", null, null]
+          ]
+        },
+        {
+          "name": "flags",
+          "columns": [
+            { "name": "flag_id", "type": "INTEGER", "nullable": false },
+            { "name": "name", "type": "TEXT", "nullable": false },
+            { "name": "color", "type": "TEXT", "nullable": true },
+            { "name": "icon", "type": "TEXT", "nullable": true },
+            { "name": "description", "type": "TEXT", "nullable": true }
+          ]
+        },
+        {
+          "name": "labels",
+          "columns": [
+            { "name": "label_id", "type": "INTEGER", "nullable": false },
+            { "name": "name", "type": "TEXT", "nullable": false },
+            { "name": "color", "type": "TEXT", "nullable": true },
+            { "name": "description", "type": "TEXT", "nullable": true }
+          ]
+        },
+        {
+          "name": "task_types",
+          "columns": [
+            { "name": "type_id", "type": "INTEGER", "nullable": false },
+            { "name": "name", "type": "TEXT", "nullable": false },
+            { "name": "color", "type": "TEXT", "nullable": true },
+            { "name": "description", "type": "TEXT", "nullable": true }
+          ]
+        },
+        {
+          "name": "templates",
+          "columns": [
+            { "name": "template_id", "type": "INTEGER", "nullable": false, "primary_key": true },
+            { "name": "kind", "type": "TEXT", "nullable": false },
+            { "name": "name", "type": "TEXT", "nullable": false },
+            { "name": "payload", "type": "TEXT", "nullable": false },
+            { "name": "created_at", "type": "TEXT", "nullable": true, "default_sql": "datetime('now')" }
+          ]
+        },
+        {
+          "name": "events",
+          "columns": [
+            { "name": "task_id", "type": "INT", "nullable": false },
+            { "name": "is_done", "type": "BOOLEAN", "nullable": false },
+            { "name": "parenttasks_id", "type": "INT", "nullable": true },
+            { "name": "subtasks_id", "type": "INT", "nullable": true },
+            { "name": "linked_tasks_id", "type": "INT", "nullable": true },
+            { "name": "steps", "type": "TEXT", "nullable": true },
+            { "name": "title", "type": "TEXT", "nullable": false },
+            { "name": "text_body", "type": "TEXT", "nullable": true },
+            { "name": "periods", "type": "TEXT", "nullable": true },
+            { "name": "flags_id", "type": "INT", "nullable": true },
+            { "name": "labels_id", "type": "INT", "nullable": true },
+            { "name": "path", "type": "TEXT", "nullable": false },
+            { "name": "priority_id", "type": "INT", "nullable": true },
+            { "name": "attachements_id", "type": "TEXT", "nullable": true },
+            { "name": "urls", "type": "TEXT", "nullable": true },
+            { "name": "comments", "type": "TEXT", "nullable": true },
+            { "name": "ai_comments", "type": "TEXT", "nullable": true },
+            { "name": "remind", "type": "BOOLEAN", "nullable": false },
+            { "name": "remind_date", "type": "TEXT", "nullable": true },
+            { "name": "additional_data", "type": "TEXT", "nullable": true },
+            { "name": "push_tasks", "type": "BOOLEAN", "nullable": false },
+            { "name": "linked_action", "type": "TEXT", "nullable": true }
+          ]
+        },
+        {
+          "name": "repeat_events",
+          "columns": [
+            { "name": "task_id", "type": "INT", "nullable": false },
+            { "name": "is_done", "type": "BOOLEAN", "nullable": false },
+            { "name": "parenttasks_id", "type": "INT", "nullable": true },
+            { "name": "subtasks_id", "type": "INT", "nullable": true },
+            { "name": "linked_tasks_id", "type": "INT", "nullable": true },
+            { "name": "steps", "type": "TEXT", "nullable": true },
+            { "name": "title", "type": "TEXT", "nullable": false },
+            { "name": "text_body", "type": "TEXT", "nullable": true },
+            { "name": "periods", "type": "TEXT", "nullable": true },
+            { "name": "flags_id", "type": "INT", "nullable": true },
+            { "name": "labels_id", "type": "INT", "nullable": true },
+            { "name": "path", "type": "TEXT", "nullable": false },
+            { "name": "priority_id", "type": "INT", "nullable": true },
+            { "name": "attachements_id", "type": "TEXT", "nullable": true },
+            { "name": "urls", "type": "TEXT", "nullable": true },
+            { "name": "comments", "type": "TEXT", "nullable": true },
+            { "name": "ai_comments", "type": "TEXT", "nullable": true },
+            { "name": "remind", "type": "BOOLEAN", "nullable": false },
+            { "name": "remind_date", "type": "TEXT", "nullable": true },
+            { "name": "additional_data", "type": "TEXT", "nullable": true },
+            { "name": "frequency", "type": "TEXT", "nullable": false },
+            { "name": "excludes_periods", "type": "TEXT", "nullable": true },
+            { "name": "linked_action", "type": "TEXT", "nullable": true }
+          ]
+        },
+        {
+          "name": "tasks",
+          "columns": [
+            { "name": "task_id", "type": "INT", "nullable": false },
+            { "name": "is_done", "type": "BOOLEAN", "nullable": false },
+            { "name": "parenttasks_id", "type": "INT", "nullable": true },
+            { "name": "subtasks_id", "type": "INT", "nullable": true },
+            { "name": "linked_tasks_id", "type": "INT", "nullable": true },
+            { "name": "steps", "type": "TEXT", "nullable": true },
+            { "name": "title", "type": "TEXT", "nullable": false },
+            { "name": "subject_id", "type": "TEXT", "nullable": true },
+            { "name": "chapter_id", "type": "INT", "nullable": true },
+            { "name": "chapter_part_id", "type": "INT", "nullable": true },
+            { "name": "text_body", "type": "TEXT", "nullable": true },
+            { "name": "periods", "type": "TEXT", "nullable": true },
+            { "name": "flags_id", "type": "INT", "nullable": true },
+            { "name": "labels_id", "type": "INT", "nullable": true },
+            { "name": "type_id", "type": "INT", "nullable": true },
+            { "name": "methods_id", "type": "INT", "nullable": true },
+            { "name": "path", "type": "TEXT", "nullable": false },
+            { "name": "priority_id", "type": "INT", "nullable": true },
+            { "name": "attention_level_id", "type": "INT", "nullable": true },
+            { "name": "attachements_id", "type": "TEXT", "nullable": true },
+            { "name": "urls", "type": "TEXT", "nullable": true },
+            { "name": "comments", "type": "TEXT", "nullable": true },
+            { "name": "ai_comments", "type": "TEXT", "nullable": true },
+            { "name": "remind", "type": "BOOLEAN", "nullable": false },
+            { "name": "remind_date", "type": "TEXT", "nullable": true },
+            { "name": "additional_data", "type": "TEXT", "nullable": true },
+            { "name": "is_homework", "type": "BOOLEAN", "nullable": false },
+            { "name": "homeworks_id", "type": "TEXT", "nullable": true },
+            { "name": "push_tasks", "type": "", "nullable": true },
+            { "name": "linked_action", "type": "TEXT", "nullable": true }
+          ]
+        },
+        {
+          "name": "repeat_tasks",
+          "columns": [
+            { "name": "task_id", "type": "INT", "nullable": false },
+            { "name": "is_done", "type": "BOOLEAN", "nullable": false },
+            { "name": "parenttasks_id", "type": "INT", "nullable": true },
+            { "name": "subtasks_id", "type": "INT", "nullable": true },
+            { "name": "linked_tasks_id", "type": "INT", "nullable": true },
+            { "name": "steps", "type": "TEXT", "nullable": true },
+            { "name": "title", "type": "TEXT", "nullable": false },
+            { "name": "subject_id", "type": "TEXT", "nullable": true },
+            { "name": "chapter_id", "type": "INT", "nullable": true },
+            { "name": "chapter_part_id", "type": "INT", "nullable": true },
+            { "name": "text_body", "type": "TEXT", "nullable": true },
+            { "name": "periods", "type": "TEXT", "nullable": true },
+            { "name": "flags_id", "type": "INT", "nullable": true },
+            { "name": "labels_id", "type": "INT", "nullable": true },
+            { "name": "type_id", "type": "INT", "nullable": true },
+            { "name": "methods_id", "type": "INT", "nullable": true },
+            { "name": "path", "type": "TEXT", "nullable": false },
+            { "name": "priority_id", "type": "INT", "nullable": true },
+            { "name": "attention_level_id", "type": "INT", "nullable": true },
+            { "name": "attachements_id", "type": "TEXT", "nullable": true },
+            { "name": "urls", "type": "TEXT", "nullable": true },
+            { "name": "comments", "type": "TEXT", "nullable": true },
+            { "name": "ai_comments", "type": "TEXT", "nullable": true },
+            { "name": "remind", "type": "BOOLEAN", "nullable": false },
+            { "name": "remind_date", "type": "TEXT", "nullable": true },
+            { "name": "additional_data", "type": "TEXT", "nullable": true },
+            { "name": "frequency", "type": "TEXT", "nullable": false },
+            { "name": "excludes_periods", "type": "TEXT", "nullable": true },
+            { "name": "linked_action", "type": "TEXT", "nullable": true }
+          ]
+        },
+        {
+          "name": "trash_events",
+          "columns": [
+            { "name": "task_id", "type": "INT", "nullable": false },
+            { "name": "is_done", "type": "BOOLEAN", "nullable": false },
+            { "name": "parenttasks_id", "type": "INT", "nullable": true },
+            { "name": "subtasks_id", "type": "INT", "nullable": true },
+            { "name": "linked_tasks_id", "type": "INT", "nullable": true },
+            { "name": "steps", "type": "TEXT", "nullable": true },
+            { "name": "title", "type": "TEXT", "nullable": false },
+            { "name": "text_body", "type": "TEXT", "nullable": true },
+            { "name": "periods", "type": "TEXT", "nullable": true },
+            { "name": "flags_id", "type": "INT", "nullable": true },
+            { "name": "labels_id", "type": "INT", "nullable": true },
+            { "name": "path", "type": "TEXT", "nullable": false },
+            { "name": "priority_id", "type": "INT", "nullable": true },
+            { "name": "attachements_id", "type": "TEXT", "nullable": true },
+            { "name": "urls", "type": "TEXT", "nullable": true },
+            { "name": "comments", "type": "TEXT", "nullable": true },
+            { "name": "ai_comments", "type": "TEXT", "nullable": true },
+            { "name": "remind", "type": "BOOLEAN", "nullable": false },
+            { "name": "remind_date", "type": "TEXT", "nullable": true },
+            { "name": "additional_data", "type": "TEXT", "nullable": true },
+            { "name": "push_tasks", "type": "BOOLEAN", "nullable": false },
+            { "name": "linked_action", "type": "TEXT", "nullable": true }
+          ]
+        },
+        {
+          "name": "trash_tasks",
+          "columns": [
+            { "name": "task_id", "type": "INT", "nullable": false },
+            { "name": "is_done", "type": "BOOLEAN", "nullable": false },
+            { "name": "parenttasks_id", "type": "INT", "nullable": true },
+            { "name": "subtasks_id", "type": "INT", "nullable": true },
+            { "name": "linked_tasks_id", "type": "INT", "nullable": true },
+            { "name": "steps", "type": "TEXT", "nullable": true },
+            { "name": "title", "type": "TEXT", "nullable": false },
+            { "name": "subject_id", "type": "TEXT", "nullable": true },
+            { "name": "chapter_id", "type": "INT", "nullable": true },
+            { "name": "chapter_part_id", "type": "INT", "nullable": true },
+            { "name": "text_body", "type": "TEXT", "nullable": true },
+            { "name": "periods", "type": "TEXT", "nullable": true },
+            { "name": "flags_id", "type": "INT", "nullable": true },
+            { "name": "labels_id", "type": "INT", "nullable": true },
+            { "name": "type_id", "type": "INT", "nullable": true },
+            { "name": "methods_id", "type": "INT", "nullable": true },
+            { "name": "path", "type": "TEXT", "nullable": false },
+            { "name": "priority_id", "type": "INT", "nullable": true },
+            { "name": "attention_level_id", "type": "INT", "nullable": true },
+            { "name": "attachements_id", "type": "TEXT", "nullable": true },
+            { "name": "urls", "type": "TEXT", "nullable": true },
+            { "name": "comments", "type": "TEXT", "nullable": true },
+            { "name": "ai_comments", "type": "TEXT", "nullable": true },
+            { "name": "remind", "type": "BOOLEAN", "nullable": false },
+            { "name": "remind_date", "type": "TEXT", "nullable": true },
+            { "name": "additional_data", "type": "TEXT", "nullable": true },
+            { "name": "is_homework", "type": "BOOLEAN", "nullable": false },
+            { "name": "homeworks_id", "type": "TEXT", "nullable": true },
+            { "name": "push_tasks", "type": "", "nullable": true },
+            { "name": "linked_action", "type": "TEXT", "nullable": true }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "subjects_data",
+      "id": "76bb4641-3e6b-446e-ba44-61471c028dac",
+      "tables": [
+        {
+          "name": "subjects",
+          "columns": [
+            { "name": "subject_id", "type": "INT", "nullable": false },
+            { "name": "subject_name", "type": "TEXT", "nullable": true },
+            { "name": "ed_subject_id", "type": "INT", "nullable": true },
+            { "name": "ed_subject_code", "type": "TEXT", "nullable": true },
+            { "name": "ed_subject_name", "type": "TEXT", "nullable": true },
+            { "name": "ai_comments", "type": "TEXT", "nullable": true },
+            { "name": "comments", "type": "TEXT", "nullable": true },
+            { "name": "tests_comments", "type": "TEXT", "nullable": true },
+            { "name": "methods", "type": "TEXT", "nullable": true },
+            { "name": "teacher_notes", "type": "TEXT", "nullable": true },
+            { "name": "attachements_id", "type": "TEXT", "nullable": true }
+          ]
+        },
+        {
+          "name": "chapters",
+          "columns": [
+            { "name": "lesson_id", "type": "INT", "nullable": false },
+            { "name": "lesson_name", "type": "TEXT", "nullable": false },
+            { "name": "lesson_description", "type": "", "nullable": true },
+            { "name": "parents_lessons_id", "type": "TEXT", "nullable": true },
+            { "name": "childs_lessons_id", "type": "TEXT", "nullable": true },
+            { "name": "subject_id", "type": "INT", "nullable": false },
+            { "name": "ai_comments", "type": "TEXT", "nullable": true },
+            { "name": "comments", "type": "TEXT", "nullable": true },
+            { "name": "tests_date", "type": "TEXT", "nullable": true },
+            { "name": "body", "type": "TEXT", "nullable": true },
+            { "name": "raw_lessons", "type": "TEXT", "nullable": true },
+            { "name": "raw_recorded_lessons", "type": "TEXT", "nullable": true },
+            { "name": "flashcards", "type": "TEXT", "nullable": true },
+            { "name": "tests", "type": "TEXT", "nullable": true },
+            { "name": "tests_results", "type": "TEXT", "nullable": true },
+            { "name": "linked_files", "type": "TEXT", "nullable": true },
+            { "name": "linked_quizlets", "type": "TEXT", "nullable": true },
+            { "name": "linked_websites", "type": "TEXT", "nullable": true },
+            { "name": "is_method", "type": "BOOLEAN", "nullable": false },
+            { "name": "is_yearly", "type": "BOOLEAN", "nullable": false },
+            { "name": "methods", "type": "TEXT", "nullable": true }
+          ]
+        },
+        {
+          "name": "generation_jobs",
+          "columns": [
+            { "name": "job_id", "type": "INT", "nullable": false },
+            { "name": "lesson_id", "type": "INT", "nullable": false },
+            { "name": "kind", "type": "TEXT", "nullable": false },
+            { "name": "status", "type": "TEXT", "nullable": false },
+            { "name": "payload", "type": "TEXT", "nullable": true },
+            { "name": "created_at", "type": "TEXT", "nullable": true },
+            { "name": "updated_at", "type": "TEXT", "nullable": true }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "school_data",
+      "id": "6261427c-8962-4c0c-91e0-cb667e8f5f13",
+      "tables": [
+        {
+          "name": "ed_homeworks",
+          "columns": [
+            { "name": "homework_id", "type": "INT", "nullable": false },
+            { "name": "ed_homework_id", "type": "INT", "nullable": false },
+            { "name": "body", "type": "TEXT", "nullable": true },
+            { "name": "linked_task_id", "type": "INT", "nullable": true },
+            { "name": "ed_subject_id", "type": "INT", "nullable": false },
+            { "name": "ed_subject_code", "type": "TEXT", "nullable": true },
+            { "name": "ed_subject_name", "type": "TEXT", "nullable": false },
+            { "name": "day", "type": "DATE", "nullable": false },
+            { "name": "done", "type": "BOOLEAN", "nullable": false },
+            { "name": "test", "type": "BOOLEAN", "nullable": false },
+            { "name": "give_day", "type": "DATE", "nullable": true }
+          ]
+        },
+        {
+          "name": "planning",
+          "columns": [
+            { "name": "subject_id", "type": "INT", "nullable": false },
+            { "name": "subject_code", "type": "TEXT", "nullable": true },
+            { "name": "subject_name", "type": "TEXT", "nullable": false },
+            { "name": "name", "type": "TEXT", "nullable": false },
+            { "name": "start_date", "type": "DATETIME", "nullable": false },
+            { "name": "end_date", "type": "DATETIME", "nullable": false },
+            { "name": "is_canceled", "type": "BOOLEAN", "nullable": false },
+            { "name": "is_modified", "type": "BOOLEAN", "nullable": false },
+            { "name": "room", "type": "TEXT", "nullable": false }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "emails",
+      "id": "abc9ed10-0376-4c42-a361-266060d50cc2",
+      "tables": [
+        { "name": "accounts", "columns_ref": "email_columns" },
+        { "name": "important", "columns_ref": "email_columns" },
+        { "name": "other", "columns_ref": "email_columns" },
+        { "name": "personal", "columns_ref": "email_columns" },
+        { "name": "support", "columns_ref": "email_columns" }
+      ]
+    },
+    {
+      "name": "settings",
+      "id": "3d41d88a-e2f3-4b30-bfec-97fc49a4004a",
+      "tables": [
+        {
+          "name": "customization",
+          "columns": [
+            { "name": "user_id", "type": "TEXT", "nullable": false, "primary_key": true },
+            { "name": "background_type", "type": "TEXT", "nullable": false, "default": "gradient" },
+            { "name": "background_gradient_style", "type": "TEXT", "nullable": false, "default": "linear" },
+            { "name": "background_gradient_orientation", "type": "TEXT", "nullable": false, "default": "135deg" },
+            { "name": "background_color_1", "type": "TEXT", "nullable": false, "default": "#0b3f91" },
+            { "name": "background_color_2", "type": "TEXT", "nullable": false, "default": "#1c8cff" },
+            { "name": "background_color_3", "type": "TEXT", "nullable": false, "default": "#8b5cf6" },
+            { "name": "background_solid_color", "type": "TEXT", "nullable": false, "default": "#08100f" },
+            { "name": "background_font_family", "type": "TEXT", "nullable": false, "default": "Inter, ui-sans-serif, system-ui, sans-serif" },
+            { "name": "background_font_weight", "type": "TEXT", "nullable": false, "default": "500" },
+            { "name": "background_font_size", "type": "INTEGER", "nullable": false, "default": 16 },
+            { "name": "created_at", "type": "TIMESTAMP", "nullable": true, "default_sql": "CURRENT_TIMESTAMP" },
+            { "name": "updated_at", "type": "TIMESTAMP", "nullable": true, "default_sql": "CURRENT_TIMESTAMP" }
+          ]
+        },
+        {
+          "name": "personalization",
+          "columns": [
+            { "name": "setting", "type": "TEXT", "nullable": false },
+            { "name": "default_light", "type": "TEXT", "nullable": false },
+            { "name": "default_dark", "type": "TEXT", "nullable": false },
+            { "name": "preferences", "type": "TEXT", "nullable": true },
+            { "name": "older_choice", "type": "TEXT", "nullable": true },
+            { "name": "active", "type": "TEXT", "nullable": false }
+          ],
+          "default_rows": [
+            ["color1", "#FFF4F8", "#1C1C20", null, null, "#1C1C20"],
+            ["color2", "#7B3FE4", "#2548D8", null, null, "#2548D8"],
+            ["color3", "#FF8FCF", "#FF8A1F", null, null, "#FF8A1F"]
+          ]
+        },
+        {
+          "name": "securities",
+          "columns": [
+            { "name": "security", "type": "TEXT", "nullable": false },
+            { "name": "default_medium", "type": "TEXT", "nullable": false },
+            { "name": "default_hard", "type": "TEXT", "nullable": false },
+            { "name": "preferences", "type": "TEXT", "nullable": true },
+            { "name": "older_choice", "type": "TEXT", "nullable": true },
+            { "name": "active", "type": "TEXT", "nullable": false }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "storage",
+      "id": "9cfb9eb2-8f45-4b86-8ab1-3807928e644a",
+      "tables": [
+        {
+          "name": "artificial-intelligence",
+          "columns": [
+            { "name": "conversation_id", "type": "TEXT", "nullable": false, "primary_key": true },
+            { "name": "status", "type": "TEXT", "nullable": false, "default": "deleted" },
+            { "name": "created_at", "type": "TIMESTAMP", "nullable": true, "default_sql": "CURRENT_TIMESTAMP" }
+          ]
+        },
+        {
+          "name": "files",
+          "columns": [
+            { "name": "id", "type": "TEXT", "nullable": false, "primary_key": true },
+            { "name": "path", "type": "TEXT", "nullable": false },
+            { "name": "name", "type": "TEXT", "nullable": false },
+            { "name": "size", "type": "INTEGER", "nullable": false, "default": 0 },
+            { "name": "last_modified", "type": "TEXT", "nullable": true },
+            { "name": "created", "type": "TEXT", "nullable": false, "default_sql": "datetime('now')" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "services_mail",
+      "tables": [
+        {
+          "name": "emails",
+          "columns": [
+            { "name": "id", "type": "TEXT", "nullable": false, "primary_key": true },
+            { "name": "received_at", "type": "TEXT", "nullable": true },
+            { "name": "message_id", "type": "TEXT", "nullable": true },
+            { "name": "sender", "type": "TEXT", "nullable": true },
+            { "name": "recipients", "type": "TEXT", "nullable": true },
+            { "name": "cc", "type": "TEXT", "nullable": true },
+            { "name": "bcc", "type": "TEXT", "nullable": true },
+            { "name": "subject", "type": "TEXT", "nullable": true },
+            { "name": "text_body", "type": "TEXT", "nullable": true },
+            { "name": "html_body", "type": "TEXT", "nullable": true },
+            { "name": "headers", "type": "TEXT", "nullable": true },
+            { "name": "attachments", "type": "TEXT", "nullable": true },
+            { "name": "raw", "type": "TEXT", "nullable": true },
+            { "name": "size", "type": "INTEGER", "nullable": true },
+            { "name": "subdomain", "type": "TEXT", "nullable": true }
+          ]
+        }
+      ]
+    }
+  ]
+}
