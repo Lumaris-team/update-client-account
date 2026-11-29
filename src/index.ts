@@ -1,5 +1,6 @@
 import { updateWorkers, updateSingleWorker, auditWorkers, ensureDeclaredGateways, auditResources } from "./worker-updater.ts";
 import { syncDatabases, verifyDatabases } from "./database-updater.ts";
+import { syncSubjects } from "./subjects-sync.ts";
 
 // Worker redeploys + additive D1 schema sync in one pass.
 async function runAll(env) {
@@ -94,6 +95,17 @@ export default {
           catch (e: any) { results.errors.push(`storage: ${e.message}`); }
           try { results.ai_gateways = await ensureDeclaredGateways(env.CONFIGURATION, cf); }
           catch (e: any) { results.errors.push(`ai_gateways: ${e.message}`); }
+          try {
+            results.subjects = await syncSubjects({
+              ...cf,
+              apply: true,
+              edFetch: (path: string) =>
+                env.ED_CLIENT
+                  ? env.ED_CLIENT.fetch(`https://ed-client${path}`)
+                  : Promise.reject(new Error("ED_CLIENT service binding is not configured")),
+            });
+          }
+          catch (e: any) { results.errors.push(`subjects: ${e.message}`); }
           return ok(results);
         }
         return err("Method not allowed", 405);
@@ -155,6 +167,22 @@ export default {
           catch (e: any) { return err(e.message, 500); }
         }
         return err("Method not allowed", 405);
+      }
+
+      // ---------- /subjects ----------
+      // Reconcile the local `subjects` table with ÉcoleDirecte matières.
+      // GET = dry-run preview, POST = apply (fill empty fields + insert missing).
+      if (root === "subjects" && seg.length === 1) {
+        const edFetch = (path: string) =>
+          env.ED_CLIENT
+            ? env.ED_CLIENT.fetch(`https://ed-client${path}`)
+            : Promise.reject(new Error("ED_CLIENT service binding is not configured"));
+        try {
+          const report = await syncSubjects({ ...cf, edFetch, apply: method === "POST" });
+          if (report?.error === "qcm_required") return err("ÉcoleDirecte requires the 2FA questionnaire — answer it once via the app, then retry", 409);
+          if (report && report.ok === false) return err(report.error, 502);
+          return ok(report);
+        } catch (e: any) { return err(e.message, 500); }
       }
 
       // ---------- /resources[/<type>] ----------

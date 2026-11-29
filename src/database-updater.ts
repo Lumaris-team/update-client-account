@@ -28,7 +28,7 @@ async function cfJson(token, path, options: any = {}) {
   return body.result;
 }
 
-async function listDatabases(token, accountId) {
+export async function listDatabases(token, accountId) {
   const result = await cfJson(token, `/accounts/${accountId}/d1/database?per_page=100`);
   return Array.isArray(result) ? result : [];
 }
@@ -41,7 +41,7 @@ async function createDatabase(token, accountId, name) {
   return result;
 }
 
-async function d1Query(token, accountId, databaseId, sql, params = []) {
+export async function d1Query(token, accountId, databaseId, sql, params = []) {
   const result = await cfJson(
     token,
     `/accounts/${accountId}/d1/database/${databaseId}/query`,

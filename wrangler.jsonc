@@ -14,6 +14,15 @@
   // `crons-client-worker` through the UPDATER service binding
   // (POST /api/internal/update-workers).
 
+  // Internal service bindings — ED_CLIENT gives /subjects access to the
+  // ÉcoleDirecte matière list; UPDATER is bound by crons-client-worker.
+  "services": [
+    {
+      "binding": "ED_CLIENT",
+      "service": "ed-client-worker"
+    }
+  ],
+
   // Static site
   "assets": {
     "directory": "./src/frontend",
