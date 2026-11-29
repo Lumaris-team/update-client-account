@@ -5,7 +5,7 @@ import {
   parseRepositoryUrl,
   parseWranglerToml,
   workerMetadata,
-} from "../src/worker-updater.js";
+} from "../src/worker-updater.ts";
 
 test("parses HTTPS and SSH GitHub repository URLs", () => {
   assert.deepEqual(parseRepositoryUrl("https://github.com/acme/worker.git"), {
