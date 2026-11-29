@@ -2,14 +2,14 @@
 // Script pour forcer la synchronisation des secrets du worker en production
 // Utilise le token OAuth wrangler existant
 
-const { execSync } = require('child_process');
-const https = require('https');
+import { execSync } from 'node:child_process';
+import https from 'node:https';
 
 const accountId = 'b0982cefacb7dc212f610a593a8cee36';
 const workerName = 'update-client-account';
 
 // Récupérer le token OAuth depuis wrangler
-let apiToken;
+let apiToken: string | undefined;
 try {
   const config = execSync('cat /Users/danielersen/Library/Preferences/.wrangler/config/default.toml', { encoding: 'utf8' });
   const match = config.match(/oauth_token\s*=\s*"([^"]+)"/);
@@ -24,7 +24,7 @@ try {
 console.log('Token OAuth récupéré, synchronisation des secrets...');
 
 // Lister les secrets existants
-function listSecrets() {
+function listSecrets(): Promise<any> {
   return new Promise((resolve, reject) => {
     const options = {
       hostname: 'api.cloudflare.com',
@@ -38,7 +38,7 @@ function listSecrets() {
 
     const req = https.request(options, (res) => {
       let body = '';
-      res.on('data', (chunk) => body += chunk);
+      res.on('data', (chunk: any) => (body += chunk));
       res.on('end', () => {
         if (res.statusCode === 200) {
           resolve(JSON.parse(body));
@@ -54,7 +54,7 @@ function listSecrets() {
 }
 
 // Supprimer un secret
-function deleteSecret(secretName) {
+function deleteSecret(secretName: string): Promise<void> {
   return new Promise((resolve, reject) => {
     const options = {
       hostname: 'api.cloudflare.com',
@@ -68,7 +68,7 @@ function deleteSecret(secretName) {
 
     const req = https.request(options, (res) => {
       let body = '';
-      res.on('data', (chunk) => body += chunk);
+      res.on('data', (chunk: any) => (body += chunk));
       res.on('end', () => {
         if (res.statusCode === 200 || res.statusCode === 204 || res.statusCode === 404) {
           resolve();
@@ -84,7 +84,7 @@ function deleteSecret(secretName) {
 }
 
 // Mettre à jour un secret via PUT
-function putSecret(secretName, secretValue) {
+function putSecret(secretName: string, secretValue: string): Promise<any> {
   return new Promise((resolve, reject) => {
     const data = JSON.stringify({
       name: secretName,
@@ -106,7 +106,7 @@ function putSecret(secretName, secretValue) {
 
     const req = https.request(options, (res) => {
       let body = '';
-      res.on('data', (chunk) => body += chunk);
+      res.on('data', (chunk: any) => (body += chunk));
       res.on('end', () => {
         if (res.statusCode === 200 || res.statusCode === 201) {
           resolve(JSON.parse(body));

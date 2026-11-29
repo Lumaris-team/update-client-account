@@ -15,12 +15,12 @@ function cfHeaders(token) {
   return { Authorization: `Bearer ${token}` };
 }
 
-async function cfJson(token, path, options = {}) {
+async function cfJson(token, path, options: any = {}) {
   const response = await fetch(`${CF_API}${path}`, {
     ...options,
     headers: { ...cfHeaders(token), ...(options.body ? { "Content-Type": "application/json" } : {}) },
   });
-  const body = await response.json().catch(() => ({}));
+  const body: any = await response.json().catch(() => ({}));
   if (!response.ok || body.success === false) {
     const msg = (body.errors || []).map((e) => e.message).join("; ") || `HTTP ${response.status}`;
     throw new Error(`Cloudflare API ${path}: ${msg}`);
@@ -222,23 +222,26 @@ async function syncTable(token, accountId, dbId, table, definitions, globalRepor
 
 /**
  * Reconcile every database described in schema.json.
+ * @param onlyDb    restrict to one database name
+ * @param onlyTable restrict to one table inside that database
  * @returns per-database report; never throws for a single DB failure —
  * failures are collected in report.errors.
  */
-export async function syncDatabases({ token, accountId } = {}) {
+export async function syncDatabases({ token, accountId, onlyDb, onlyTable }: any = {}) {
   if (!token) throw new Error("CLOUDFLARE_ACCOUNT_TOKEN is not configured");
   if (!accountId) throw new Error("CLOUDFLARE_ACCOUNT_ID is not configured");
 
   const remote = await listDatabases(token, accountId);
   const byName = new Map(remote.map((db) => [db.name, db]));
-  const report = {
+  const report: any = {
     databases: [], databases_created: [], tables_created: [], tables_renamed: [],
     columns_added: [], rows_inserted: [], errors: [],
   };
 
   for (const dbSpec of schema.databases || []) {
+    if (onlyDb && dbSpec.name !== onlyDb) continue;
     validateIdentifier(dbSpec.name, "base");
-    const dbReport = { name: dbSpec.name, uuid: null, created: false, tables: [] };
+    const dbReport: any = { name: dbSpec.name, uuid: null, created: false, tables: [] };
     report.databases.push(dbReport);
     try {
       let db = byName.get(dbSpec.name);
@@ -249,7 +252,75 @@ export async function syncDatabases({ token, accountId } = {}) {
       }
       dbReport.uuid = db.uuid;
       for (const table of dbSpec.tables || []) {
+        if (onlyTable && table.name !== onlyTable) continue;
         await syncTable(token, accountId, db.uuid, table, schema.definitions, report, dbReport);
+      }
+    } catch (error) {
+      dbReport.error = error instanceof Error ? error.message : String(error);
+      report.errors.push(`${dbSpec.name}: ${dbReport.error}`);
+    }
+  }
+  return report;
+}
+
+/**
+ * Read-only verification: compares schema.json against the live account.
+ * Reports missing databases/tables/columns and columns present remotely but
+ * absent from the schema (informational — sync never removes anything).
+ */
+export async function verifyDatabases({ token, accountId, onlyDb, onlyTable }: any = {}) {
+  if (!token) throw new Error("CLOUDFLARE_ACCOUNT_TOKEN is not configured");
+  if (!accountId) throw new Error("CLOUDFLARE_ACCOUNT_ID is not configured");
+
+  const remote = await listDatabases(token, accountId);
+  const byName = new Map(remote.map((db) => [db.name, db]));
+  const report: any = { databases: [], missing_databases: [], missing_tables: [], missing_columns: [], extra_columns: [], errors: [] };
+
+  for (const dbSpec of schema.databases || []) {
+    if (onlyDb && dbSpec.name !== onlyDb) continue;
+    const dbReport: any = { name: dbSpec.name, uuid: null, exists: false, tables: [] };
+    report.databases.push(dbReport);
+    try {
+      const db = byName.get(dbSpec.name);
+      if (!db?.uuid) {
+        dbReport.exists = false;
+        report.missing_databases.push(dbSpec.name);
+        continue;
+      }
+      dbReport.uuid = db.uuid;
+      dbReport.exists = true;
+      for (const table of dbSpec.tables || []) {
+        if (onlyTable && table.name !== onlyTable) continue;
+        const tReport: any = { name: table.name, exists: false, missing_columns: [], extra_columns: [], warnings: [] };
+        dbReport.tables.push(tReport);
+        try {
+          const columns = resolveColumns(table, schema.definitions);
+          if (!(await tableExists(token, accountId, db.uuid, table.name))) {
+            report.missing_tables.push(`${dbSpec.name}.${table.name}`);
+            continue;
+          }
+          tReport.exists = true;
+          const existing = await tableColumns(token, accountId, db.uuid, table.name);
+          const existingByName = new Map((existing as any[]).map((r: any) => [r.name, r]));
+          for (const col of columns) {
+            const live = existingByName.get(col.name);
+            if (!live) {
+              tReport.missing_columns.push(col.name);
+              report.missing_columns.push(`${dbSpec.name}.${table.name}.${col.name}`);
+            } else if (col.primary_key && !live.pk) {
+              tReport.warnings.push(`${col.name}: PRIMARY KEY attendu, absent`);
+            }
+          }
+          const schemaNames = new Set(columns.map((c) => c.name));
+          for (const name of existingByName.keys()) {
+            if (!schemaNames.has(name)) {
+              tReport.extra_columns.push(name);
+              report.extra_columns.push(`${dbSpec.name}.${table.name}.${name}`);
+            }
+          }
+        } catch (error) {
+          tReport.error = error instanceof Error ? error.message : String(error);
+        }
       }
     } catch (error) {
       dbReport.error = error instanceof Error ? error.message : String(error);

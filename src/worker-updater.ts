@@ -58,7 +58,7 @@ export function parseRepositoryUrl(value) {
   return repositoryParts(value);
 }
 
-export function parseConfiguration(configuration) {
+export function parseConfiguration(configuration): any {
   if (typeof configuration !== "string" || configuration.trim() === "") {
     throw new Error("CONFIGURATION is missing or empty");
   }
@@ -80,7 +80,7 @@ export function parseConfiguration(configuration) {
   }
 
   return Object.entries(parsed).map(([name, value]) => {
-    const target = typeof value === "string" ? { repository: value } : value;
+    const target: any = typeof value === "string" ? { repository: value } : value;
     if (!target || typeof target !== "object") {
       throw new Error(`Configuration for ${name} must be a repository URL or object`);
     }
@@ -115,7 +115,7 @@ function tomlValue(value) {
   return Number.isNaN(number) ? trimmed : number;
 }
 
-export function parseWranglerToml(source) {
+export function parseWranglerToml(source): any {
   const config = { vars: {}, kv_namespaces: [], d1_databases: [], workflows: [] };
   let section = "";
   let current = null;
@@ -185,7 +185,7 @@ function existingBindings(settings) {
   return Array.isArray(bindings) ? bindings : [];
 }
 
-export function workerMetadata(target, wrangler, assetToken, settings) {
+export function workerMetadata(target: any, wrangler: any, assetToken?: any, settings?: any) {
   const bindings = [];
   for (const [name, text] of Object.entries(wrangler.vars || {})) {
     bindings.push({ name, type: "plain_text", text: String(text) });
@@ -199,6 +199,12 @@ export function workerMetadata(target, wrangler, assetToken, settings) {
       throw new Error("Every D1 binding needs binding and database_id");
     }
     bindings.push({ name: binding.binding, type: "d1", id: binding.database_id });
+  }
+  for (const binding of wrangler.vectorize || []) {
+    if (!binding.binding || !binding.index_name) {
+      throw new Error("Every Vectorize binding needs binding and index_name");
+    }
+    bindings.push({ name: binding.binding, type: "vectorize", index_name: binding.index_name });
   }
   for (const binding of wrangler.workflows || []) {
     if (!binding.binding || !binding.name) throw new Error("Every Workflow binding needs binding and name");
@@ -247,7 +253,7 @@ export function workerMetadata(target, wrangler, assetToken, settings) {
     }
   }
 
-  const metadata = {
+  const metadata: any = {
     main_module: target.mainModule,
     compatibility_date: wrangler.compatibility_date || "2026-07-19",
     bindings,
@@ -264,7 +270,7 @@ export function workerMetadata(target, wrangler, assetToken, settings) {
   return metadata;
 }
 
-async function requestJson(url, options = {}, fetchImpl = fetch) {
+async function requestJson(url, options = {}, fetchImpl = fetch): Promise<any> {
   const response = await fetchImpl(url, options);
   if (!response.ok) {
     const body = await response.text();
@@ -279,7 +285,7 @@ async function readLatestVersion(target, token, fetchImpl) {
     { headers: cloudflareHeaders(token) }
   );
   if (!response.ok) return null;
-  const body = await response.json();
+  const body: any = await response.json();
   return Array.isArray(body.result) ? body.result[0] || null : null;
 }
 
@@ -486,6 +492,58 @@ async function resolveD1Bindings(wrangler, target, token, fetchImpl) {
   return { ...wrangler, d1_databases: resolved };
 }
 
+// Custom AI Gateways declared by a repo (wrangler.ai_gateways) are verified
+// before every deploy; missing ones are created through the Cloudflare API so
+// AI traffic never points at a nonexistent gateway.
+async function ensureAiGateways(wrangler, target, token, fetchImpl) {
+  const gateways = wrangler.ai_gateways;
+  if (!Array.isArray(gateways) || !gateways.length) return wrangler;
+  const headers = { ...cloudflareHeaders(token), "Content-Type": "application/json" };
+  const base = `${CLOUDFLARE_API}/accounts/${target.accountId}/ai-gateway/gateways`;
+  // If the token cannot list gateways, still try to create the declared ones —
+  // a 403 here means the deploy token lacks AI Gateway permissions entirely.
+  let existing = new Set();
+  try {
+    const list = await requestJson(base, { headers }, fetchImpl);
+    existing = new Set((list.result || []).map((gateway) => gateway.id || gateway.name));
+  } catch (error) {
+    console.warn(`[UPDATE-CLIENT] cannot list AI gateways for ${target.name}: ${error.message}`);
+  }
+  for (const entry of gateways) {
+    const id = typeof entry === "string" ? entry : entry?.id;
+    if (!id || existing.has(id)) continue;
+    try {
+      await requestJson(base, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ id }),
+      }, fetchImpl);
+    } catch (error) {
+      // Gateway already exists under a slightly different listing — fine.
+      if (/already exist/i.test(error.message)) continue;
+      throw error;
+    }
+    existing.add(id);
+  }
+  return wrangler;
+}
+
+// Replaces __UPDATER_TOKEN__ placeholders in secret_texts with the deploy token
+// so repos can declare secrets that only the updater knows.
+function resolveSecretPlaceholders(wrangler, token) {
+  const secrets = wrangler.secret_texts || [];
+  if (!secrets.some((s) => typeof s?.text === "string" && s.text.includes("__UPDATER_TOKEN__"))) {
+    return wrangler;
+  }
+  return {
+    ...wrangler,
+    secret_texts: secrets.map((s) => ({
+      ...s,
+      text: typeof s?.text === "string" ? s.text.replaceAll("__UPDATER_TOKEN__", token) : s?.text,
+    })),
+  };
+}
+
 function base64(bytes) {
   let encoded = "";
   const chunkSize = 0x8000;
@@ -637,8 +695,8 @@ function injectJwtSecret(wrangler, jwtSecret) {
 }
 
 export async function updateWorker(
-  target,
-  { token, githubToken, accountId, jwtSecret, fetchImpl = fetch } = {}
+  target: any,
+  { token, githubToken, accountId, jwtSecret, fetchImpl = fetch }: any = {}
 ) {
   if (!token) throw new Error("CLOUDFLARE_ACCOUNT_TOKEN is not configured");
   target = { ...target, accountId: target.accountId || accountId };
@@ -653,6 +711,8 @@ export async function updateWorker(
   };
   repository.wrangler = await resolveD1Bindings(repository.wrangler, target, token, fetchImpl);
   repository.wrangler = await resolveSecretStoreBindings(repository.wrangler, target, token, fetchImpl);
+  repository.wrangler = await ensureAiGateways(repository.wrangler, target, token, fetchImpl);
+  repository.wrangler = resolveSecretPlaceholders(repository.wrangler, token);
   if (jwtSecret && JWT_AUTH_WORKERS.has(target.name)) {
     repository.wrangler = injectJwtSecret(repository.wrangler, jwtSecret);
   }
@@ -696,8 +756,8 @@ export async function updateWorker(
   };}
 
 export async function updateWorkers(
-  configuration,
-  { token, githubToken, accountId, fetchImpl = fetch } = {}
+  configuration: any,
+  { token, githubToken, accountId, fetchImpl = fetch }: any = {}
 ) {
   const results = [];
   // Fresh JWT signing secret per deployment run, shared by the auth workers.
@@ -710,4 +770,180 @@ export async function updateWorkers(
     }
   }
   return results;
+}
+
+/**
+ * Deploy a single configured worker (matched by its configuration key).
+ * Generates a fresh JWT secret — auth workers rotate it, logging every
+ * user out, so single deploys behave exactly like a full run for that worker.
+ */
+export async function updateSingleWorker(
+  configuration: any,
+  name: string,
+  { token, githubToken, accountId, fetchImpl = fetch }: any = {}
+) {
+  const target = parseConfiguration(configuration).find((t) => t.name === name);
+  if (!target) throw new Error(`Unknown worker '${name}'`);
+  const jwtSecret = `${crypto.randomUUID()}${crypto.randomUUID()}`;
+  return updateWorker(target, { token, githubToken, accountId, jwtSecret, fetchImpl });
+}
+
+/**
+ * Read-only status report for configured workers: existence on the account,
+ * latest deployed version, workers.dev schedules and subdomain state.
+ */
+export async function auditWorkers(
+  configuration: any,
+  { token, accountId, name, fetchImpl = fetch }: any = {}
+) {
+  const targets = parseConfiguration(configuration).filter((t) => !name || t.name === name);
+  if (name && !targets.length) throw new Error(`Unknown worker '${name}'`);
+  const report = [];
+  for (const target of targets) {
+    const entry: any = { name: target.name, worker: target.worker, account_id: target.accountId || accountId };
+    try {
+      const acct = target.accountId || accountId;
+      const base = `${CLOUDFLARE_API}/accounts/${acct}/workers/scripts/${encodeURIComponent(target.worker)}`;
+      const headers = cloudflareHeaders(token);
+      const script = await fetchImpl(base, { headers });
+      entry.exists = script.ok;
+      if (!script.ok && script.status !== 404) {
+        entry.error = `HTTP ${script.status}: ${(await script.text()).slice(0, 200)}`;
+      } else if (script.ok) {
+        const latest = await readLatestVersion(target, token, fetchImpl);
+        if (latest) {
+          entry.version_id = latest.id || null;
+          entry.version_metadata = latest.metadata || null;
+        }
+        try {
+          const sched = await fetchImpl(`${base}/schedules`, { headers });
+          if (sched.ok) {
+            const body: any = await sched.json();
+            entry.schedules = (body.result?.schedules || body.result || []).map((s: any) => s.cron || s);
+          }
+        } catch { /* schedules endpoint optional */ }
+        try {
+          const sub = await fetchImpl(`${base}/subdomain`, { headers });
+          if (sub.ok) {
+            const body: any = await sub.json();
+            entry.workers_dev = body.result?.enabled ?? null;
+          }
+        } catch { /* subdomain endpoint optional */ }
+      }
+    } catch (error) {
+      entry.error = error instanceof Error ? error.message : String(error);
+    }
+    report.push(entry);
+  }
+  return report;
+}
+
+/**
+ * Ensure every AI Gateway declared in the configured repos' wrangler files
+ * (ai_gateways) exists on the account — creates the missing ones.
+ * `onlyId` restricts the check to a single gateway id.
+ */
+export async function ensureDeclaredGateways(
+  configuration: any,
+  { token, githubToken, accountId, onlyId, fetchImpl = fetch }: any = {}
+) {
+  if (!token) throw new Error("CLOUDFLARE_ACCOUNT_TOKEN is not configured");
+  const headers = { ...cloudflareHeaders(token), "Content-Type": "application/json" };
+  const base = `${CLOUDFLARE_API}/accounts/${accountId}/ai-gateway/gateways`;
+
+  // Which gateways does each repo declare?
+  const declared = new Map(); // id -> [repo names]
+  for (const target of parseConfiguration(configuration)) {
+    try {
+      const repository = await readRepository(target, githubToken, fetchImpl);
+      const list = repository.wrangler.ai_gateways;
+      if (!Array.isArray(list)) continue;
+      for (const entry of list) {
+        const id = typeof entry === "string" ? entry : entry?.id;
+        if (!id || (onlyId && id !== onlyId)) continue;
+        if (!declared.has(id)) declared.set(id, []);
+        declared.get(id).push(target.name);
+      }
+    } catch (error) {
+      console.warn(`[UPDATE-CLIENT] cannot read ${target.name} for gateway scan: ${error.message}`);
+    }
+  }
+  if (onlyId && !declared.size) throw new Error(`Unknown AI gateway '${onlyId}'`);
+
+  let existing = new Set();
+  try {
+    const list = await requestJson(base, { headers }, fetchImpl);
+    existing = new Set((list.result || []).map((gateway) => gateway.id || gateway.name));
+  } catch (error) {
+    console.warn(`[UPDATE-CLIENT] cannot list AI gateways: ${error.message}`);
+  }
+
+  const report = [];
+  for (const [id, repos] of declared) {
+    const entry: any = { id, declared_by: repos, exists: existing.has(id) };
+    if (!entry.exists) {
+      try {
+        await requestJson(base, { method: "POST", headers, body: JSON.stringify({ id }) }, fetchImpl);
+        entry.created = true;
+        existing.add(id);
+      } catch (error) {
+        if (/already exist/i.test(error.message)) { entry.created = false; entry.exists = true; }
+        else entry.error = error.message;
+      }
+    }
+    report.push(entry);
+  }
+  return report;
+}
+
+/**
+ * Read-only audit of the other Cloudflare resources used on the client
+ * account: KV namespaces, R2 buckets, Vectorize indexes, Secrets Store,
+ * Workflows, Queues and the workers.dev subdomain.
+ * `type` restricts to one resource kind.
+ */
+export async function auditResources(
+  { token, accountId, type, fetchImpl = fetch }: any = {}
+) {
+  if (!token) throw new Error("CLOUDFLARE_ACCOUNT_TOKEN is not configured");
+  const headers = cloudflareHeaders(token);
+  const base = `${CLOUDFLARE_API}/accounts/${accountId}`;
+
+  const checks: any = {
+    subdomain: async () => {
+      try {
+        const res = await requestJson(`${base}/workers/subdomain`, { headers }, fetchImpl);
+        return res.result || res;
+      } catch (e) { return { error: e.message }; }
+    },
+    kv: () => requestJson(`${base}/storage/kv/namespaces?per_page=100`, { headers }, fetchImpl),
+    r2: () => requestJson(`${base}/r2/buckets?per_page=100`, { headers }, fetchImpl),
+    vectorize: () => requestJson(`${base}/vectorize/v2/indexes`, { headers }, fetchImpl),
+    workflows: () => requestJson(`${base}/workflows?per_page=100`, { headers }, fetchImpl),
+    queues: () => requestJson(`${base}/queues?per_page=100`, { headers }, fetchImpl),
+    secrets_store: async () => {
+      const stores = await requestJson(`${base}/secrets_store/stores`, { headers }, fetchImpl);
+      const list = Array.isArray(stores) ? stores : stores?.result || [];
+      const detailed = [];
+      for (const store of list) {
+        try {
+          const secrets = await requestJson(
+            `${base}/secrets_store/stores/${encodeURIComponent(store.id)}/secrets`, { headers }, fetchImpl);
+          detailed.push({ ...store, secrets: (secrets?.result || secrets || []).map((s: any) => s.name) });
+        } catch { detailed.push({ ...store, secrets: null }); }
+      }
+      return detailed;
+    },
+    ai_gateways: () => requestJson(`${base}/ai-gateway/gateways`, { headers }, fetchImpl),
+  };
+
+  const wanted = type ? [type] : Object.keys(checks);
+  const report: any = {};
+  for (const kind of wanted) {
+    const fn = checks[kind];
+    if (!fn) { report[kind] = { error: `unknown resource type '${kind}'` }; continue; }
+    try { report[kind] = await fn(); }
+    catch (error) { report[kind] = { error: error instanceof Error ? error.message : String(error) }; }
+  }
+  return report;
 }

@@ -7,14 +7,16 @@
   "engines": {
     "node": ">=20"
   },
-  "main": "src/index.js",
+  "main": "src/index.ts",
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "test": "node --test"
+    "test": "node --test test/*.test.ts"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261119.1",
+    "@types/node": "^24.0.0",
+    "typescript": "^5.6.0",
     "wrangler": "^4.156.0"
-  },
-  "dependencies": {}
+  }
 }
