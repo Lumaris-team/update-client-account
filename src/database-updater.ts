@@ -61,7 +61,10 @@ function sqlLiteral(value) {
 
 function defaultExpr(col) {
   if (col.default_sql !== undefined && col.default_sql !== null && col.default_sql !== "") {
-    return String(col.default_sql);
+    const expr = String(col.default_sql);
+    // SQLite only accepts expression defaults when parenthesized:
+    // DEFAULT datetime('now') is a syntax error, DEFAULT (datetime('now')) works.
+    return /[()]/.test(expr) && !/^\(.*\)$/.test(expr) ? `(${expr})` : expr;
   }
   if (col.default !== undefined && col.default !== null) return sqlLiteral(col.default);
   return null;
