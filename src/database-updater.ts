@@ -1,4 +1,4 @@
-import schema from "./database/schema.json" with { type: "json" };
+import schema from "./database/schema.js";
 
 // Additive-only D1 reconciler driven by src/database/schema.json.
 // Capabilities: create databases, create tables, add columns,
@@ -128,6 +128,7 @@ function validateType(type) {
 }
 
 async function tableColumns(token, accountId, dbId, table) {
+  // pragma_table_info returns [] for a missing table — doubles as an existence check.
   return d1Query(
     token, accountId, dbId,
     `SELECT name, "notnull", pk FROM pragma_table_info(${sqlLiteral(table)})`
@@ -135,11 +136,7 @@ async function tableColumns(token, accountId, dbId, table) {
 }
 
 async function tableExists(token, accountId, dbId, table) {
-  const rows = await d1Query(
-    token, accountId, dbId,
-    `SELECT name FROM sqlite_master WHERE type='table' AND name = ${sqlLiteral(table)}`
-  );
-  return rows.length > 0;
+  return (await tableColumns(token, accountId, dbId, table)).length > 0;
 }
 
 async function syncTable(token, accountId, dbId, table, definitions, globalReport, dbReport) {
@@ -152,26 +149,30 @@ async function syncTable(token, accountId, dbId, table, definitions, globalRepor
 
   const entry = { name: table.name, created: false, columns_added: [], columns_renamed: [], table_renamed: false, rows_inserted: 0, warnings: [] };
 
+  // Single introspection call reused for existence + column diffing.
+  let existing = await tableColumns(token, accountId, dbId, table.name);
+  let existingNames = new Set(existing.map((r) => r.name));
+
   // Rename path: old name exists, new doesn't → ALTER TABLE … RENAME TO.
-  if (table.renamed_from && !(await tableExists(token, accountId, dbId, table.name))) {
+  if (table.renamed_from && existing.length === 0) {
     validateIdentifier(table.renamed_from, "table renommée");
     if (await tableExists(token, accountId, dbId, table.renamed_from)) {
       await d1Query(token, accountId, dbId,
         `ALTER TABLE ${q(table.renamed_from)} RENAME TO ${q(table.name)}`);
       entry.table_renamed = true;
       globalReport.tables_renamed.push(`${table.renamed_from} → ${table.name}`);
+      existing = await tableColumns(token, accountId, dbId, table.name);
+      existingNames = new Set(existing.map((r) => r.name));
     }
   }
 
-  if (!(await tableExists(token, accountId, dbId, table.name))) {
+  if (existing.length === 0) {
     const defs = columns.map(createColumnDef).join(", ");
     await d1Query(token, accountId, dbId,
       `CREATE TABLE IF NOT EXISTS ${q(table.name)} (${defs})`);
     entry.created = true;
     globalReport.tables_created.push(table.name);
   } else {
-    const existing = await tableColumns(token, accountId, dbId, table.name);
-    const existingNames = new Set(existing.map((r) => r.name));
 
     // Column renames first so renamed columns aren't re-added.
     for (const col of columns) {
@@ -295,12 +296,12 @@ export async function verifyDatabases({ token, accountId, onlyDb, onlyTable }: a
         dbReport.tables.push(tReport);
         try {
           const columns = resolveColumns(table, schema.definitions);
-          if (!(await tableExists(token, accountId, db.uuid, table.name))) {
+          const existing = await tableColumns(token, accountId, db.uuid, table.name);
+          if (existing.length === 0) {
             report.missing_tables.push(`${dbSpec.name}.${table.name}`);
             continue;
           }
           tReport.exists = true;
-          const existing = await tableColumns(token, accountId, db.uuid, table.name);
           const existingByName = new Map((existing as any[]).map((r: any) => [r.name, r]));
           for (const col of columns) {
             const live = existingByName.get(col.name);

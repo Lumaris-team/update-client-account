@@ -1,9 +1,15 @@
+import { transform } from "sucrase";
+
 const GITHUB_API = "https://api.github.com";
 const CLOUDFLARE_API = "https://api.cloudflare.com/client/v4";
 const MAX_FILES = 100;
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
-const SOURCE_EXTENSIONS = new Set([".js", ".mjs", ".json", ".txt"]);
-const DEPENDENCY_EXTENSIONS = new Set([".js", ".mjs"]);
+// Files pulled from the repo tarball. .ts/.tsx are collected so they can be
+// transpiled before upload — the Workers API only accepts plain JS modules.
+const SOURCE_EXTENSIONS = new Set([".js", ".mjs", ".ts", ".tsx", ".json", ".txt"]);
+const DEPENDENCY_EXTENSIONS = new Set([".js", ".mjs", ".ts", ".tsx"]);
+// Only these are uploaded as worker modules (after TS transpilation).
+const MODULE_EXTENSIONS = new Set([".js", ".mjs"]);
 
 function dependencyVersion(version) {
   return version.replace(/^[~^<>=\s]*/g, "").split(" ")[0];
@@ -39,6 +45,36 @@ async function bundleDependencies(contents, packageJson, fetchImpl) {
         new RegExp(`(["'])${escapedName}\\1`, "g"), `$1./${dependencyFile}$1`
       )));
     }
+  }
+  return contents;
+}
+
+// Transpiles every .ts/.tsx file under src/ to plain .js (sucrase, types only —
+// no bundling) and rewrites relative import specifiers so they keep resolving:
+//   "./x.ts" / "./x.tsx"  → "./x.js"
+//   "./x.js"              → unchanged (now resolves to the transpiled module)
+//   "./x.json"            → unchanged (consumers must import the .ts twin)
+// cloudflare:* and bare specifiers are left untouched (bundled earlier or
+// provided by the Workers runtime).
+const RELATIVE_SPECIFIER = /((?:\bfrom\s+|\bimport\s*\(\s*|\bexport\s[^'"]*?\bfrom\s+|\bimport\s+))["'](\.{1,2}\/[^"']+)["']/g;
+
+function transpileTypeScript(contents, assetsDirectory) {
+  const decoder = new TextDecoder();
+  const encoder = new TextEncoder();
+  for (const [path, bytes] of [...contents.entries()]) {
+    if (!path.startsWith("src/") || path.startsWith(`${assetsDirectory}/`)) continue;
+    const ext = path.slice(path.lastIndexOf("."));
+    if (ext !== ".ts" && ext !== ".tsx") continue;
+    let code = decoder.decode(bytes);
+    code = transform(code, {
+      transforms: ext === ".tsx" ? ["typescript", "jsx"] : ["typescript"],
+    }).code;
+    code = code.replace(RELATIVE_SPECIFIER, (match, prefix, specifier) => {
+      const rewritten = specifier.replace(/\.tsx?$/, ".js");
+      return `${prefix}"${rewritten}"`;
+    });
+    contents.delete(path);
+    contents.set(path.replace(/\.tsx?$/, ".js"), encoder.encode(code));
   }
   return contents;
 }
@@ -516,7 +552,15 @@ async function ensureAiGateways(wrangler, target, token, fetchImpl) {
       await requestJson(base, {
         method: "POST",
         headers,
-        body: JSON.stringify({ id }),
+        body: JSON.stringify({
+        id,
+        cache_invalidate_on_update: true,
+        cache_ttl: 0,
+        collect_logs: true,
+        rate_limiting_interval: 0,
+        rate_limiting_limit: 0,
+        rate_limiting_technique: "fixed",
+      }),
       }, fetchImpl);
     } catch (error) {
       // Gateway already exists under a slightly different listing — fine.
@@ -706,9 +750,10 @@ export async function updateWorker(
   const repository = await readRepository(target, githubToken, fetchImpl);
   target = {
     ...target,
-    mainModule: repository.wrangler.main || target.mainModule,
+    mainModule: (repository.wrangler.main || target.mainModule).replace(/\.tsx?$/, ".js"),
     assetsDirectory: (repository.wrangler.assets?.directory || target.assetsDirectory).replace(/^\.\//, ""),
   };
+  transpileTypeScript(repository.contents, target.assetsDirectory);
   repository.wrangler = await resolveD1Bindings(repository.wrangler, target, token, fetchImpl);
   repository.wrangler = await resolveSecretStoreBindings(repository.wrangler, target, token, fetchImpl);
   repository.wrangler = await ensureAiGateways(repository.wrangler, target, token, fetchImpl);
@@ -727,7 +772,7 @@ export async function updateWorker(
   // Collect all modules needed for deployment
   const modules = [...repository.contents.entries()]
     .filter(([path]) =>
-      SOURCE_EXTENSIONS.has(path.slice(path.lastIndexOf("."))) &&
+      MODULE_EXTENSIONS.has(path.slice(path.lastIndexOf("."))) &&
       path !== "wrangler.toml" &&
       path !== "wrangler.jsonc" &&
       path !== "package.json" &&
