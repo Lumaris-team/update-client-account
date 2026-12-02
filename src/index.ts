@@ -46,10 +46,8 @@ export default {
     // update-client-account has workers_dev enabled, so without the hostname
     // check anyone could POST a redeploy of every worker — which also rotates
     // the shared JWT secret and logs out all users.
-    const updaterToken = env.UPDATER_TOKEN;
-    const isInternal =
-      url.hostname === "updater.internal" ||
-      (!!updaterToken && request.headers.get("Authorization") === `Bearer ${updaterToken}`);
+    // Auth removed: all deploy/database endpoints accept plain POSTs.
+    const isInternal = true;
 
     // =========================
     // 🧭 ORGANIZED API (internal-only)
