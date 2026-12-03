@@ -221,6 +221,15 @@ function existingBindings(settings) {
   return Array.isArray(bindings) ? bindings : [];
 }
 
+export function existingJwtSecret(settings) {
+  const binding = existingBindings(settings).find(
+    (item) => item?.name === "JWT_SECRET_KEY" && item.type === "plain_text"
+  );
+  return typeof binding?.text === "string" && binding.text.length > 0
+    ? binding.text
+    : null;
+}
+
 export function workerMetadata(target: any, wrangler: any, assetToken?: any, settings?: any) {
   const bindings = [];
   for (const [name, text] of Object.entries(wrangler.vars || {})) {
@@ -740,7 +749,7 @@ function injectJwtSecret(wrangler, jwtSecret) {
 
 export async function updateWorker(
   target: any,
-  { token, githubToken, accountId, jwtSecret, fetchImpl = fetch }: any = {}
+  { token, githubToken, accountId, jwtSecret, jwtSecretState, fetchImpl = fetch }: any = {}
 ) {
   if (!token) throw new Error("CLOUDFLARE_ACCOUNT_TOKEN is not configured");
   target = { ...target, accountId: target.accountId || accountId };
@@ -758,8 +767,14 @@ export async function updateWorker(
   repository.wrangler = await resolveSecretStoreBindings(repository.wrangler, target, token, fetchImpl);
   repository.wrangler = await ensureAiGateways(repository.wrangler, target, token, fetchImpl);
   repository.wrangler = resolveSecretPlaceholders(repository.wrangler, token);
-  if (jwtSecret && JWT_AUTH_WORKERS.has(target.name)) {
-    repository.wrangler = injectJwtSecret(repository.wrangler, jwtSecret);
+  if (JWT_AUTH_WORKERS.has(target.name)) {
+    const sharedSecret = jwtSecretState?.value;
+    const resolvedSecret = sharedSecret ||
+      existingJwtSecret(previousSettings) ||
+      jwtSecret ||
+      `${crypto.randomUUID()}${crypto.randomUUID()}`;
+    if (jwtSecretState) jwtSecretState.value = resolvedSecret;
+    repository.wrangler = injectJwtSecret(repository.wrangler, resolvedSecret);
   }
   const assets = [...repository.contents.entries()]
     .filter(([path]) => path.startsWith(`${target.assetsDirectory}/`))
@@ -805,11 +820,12 @@ export async function updateWorkers(
   { token, githubToken, accountId, fetchImpl = fetch }: any = {}
 ) {
   const results = [];
-  // Fresh JWT signing secret per deployment run, shared by the auth workers.
-  const jwtSecret = `${crypto.randomUUID()}${crypto.randomUUID()}`;
+  const jwtSecretState: { value?: string } = {};
   for (const target of parseConfiguration(configuration)) {
     try {
-      results.push(await updateWorker(target, { token, githubToken, accountId, jwtSecret, fetchImpl }));
+      results.push(await updateWorker(target, {
+        token, githubToken, accountId, jwtSecretState, fetchImpl,
+      }));
     } catch (error) {
       results.push({ name: target.name, status: "error", error: error instanceof Error ? error.message : String(error) });
     }
@@ -819,8 +835,8 @@ export async function updateWorkers(
 
 /**
  * Deploy a single configured worker (matched by its configuration key).
- * Generates a fresh JWT secret — auth workers rotate it, logging every
- * user out, so single deploys behave exactly like a full run for that worker.
+ * Reuses the deployed JWT secret when available so a single deploy does not
+ * invalidate existing sessions.
  */
 export async function updateSingleWorker(
   configuration: any,
@@ -829,8 +845,7 @@ export async function updateSingleWorker(
 ) {
   const target = parseConfiguration(configuration).find((t) => t.name === name);
   if (!target) throw new Error(`Unknown worker '${name}'`);
-  const jwtSecret = `${crypto.randomUUID()}${crypto.randomUUID()}`;
-  return updateWorker(target, { token, githubToken, accountId, jwtSecret, fetchImpl });
+  return updateWorker(target, { token, githubToken, accountId, fetchImpl });
 }
 
 /**
