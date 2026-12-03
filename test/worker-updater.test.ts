@@ -4,6 +4,7 @@ import {
   parseConfiguration,
   parseRepositoryUrl,
   parseWranglerToml,
+  existingJwtSecret,
   workerMetadata,
 } from "../src/worker-updater.ts";
 
@@ -109,6 +110,19 @@ test("includes Wrangler observability settings in deployment metadata", () => {
     ).observability,
     observability
   );
+});
+
+test("reuses the existing JWT signing secret from deployed worker settings", () => {
+  assert.equal(existingJwtSecret({
+    metadata: {
+      bindings: [{
+        name: "JWT_SECRET_KEY",
+        type: "plain_text",
+        text: "existing-test-secret",
+      }],
+    },
+  }), "existing-test-secret");
+  assert.equal(existingJwtSecret({ bindings: [] }), null);
 });
 
 test("serializes Secrets Store references as secrets_store_secret bindings", () => {
