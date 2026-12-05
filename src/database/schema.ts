@@ -1,5 +1,3 @@
-// GENERATED from schema.json — edit schema.json and regenerate with:
-//   node -e "console.log("export default "+require("fs").readFileSync("src/database/schema.json","utf8").trim()+";")" > src/database/schema.ts
 export default {
   "version": 1,
   "description": "Schéma déclaratif de toutes les bases D1 du projet Lumaris. Appliqué par update-client-account via /api/database. ADDITIF UNIQUEMENT : le synchroniseur peut créer des bases, tables et colonnes, renommer des tables/colonnes, et insérer des lignes par défaut dans les tables vides — il ne peut jamais rien supprimer.",
@@ -1996,6 +1994,58 @@ export default {
               "nullable": false,
               "default_sql": "datetime('now')"
             }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "learning",
+      "id": "81b6860b-f4e2-44e3-94ae-670ab4c96cbe",
+      "tables": [
+        {
+          "name": "learning_sessions",
+          "columns": [
+            { "name": "id", "type": "TEXT", "nullable": false, "primary_key": true },
+            { "name": "subject_id", "type": "INTEGER", "nullable": true },
+            { "name": "subject_name", "type": "TEXT", "nullable": true },
+            { "name": "chapter_id", "type": "INTEGER", "nullable": false },
+            { "name": "chapter_name", "type": "TEXT", "nullable": false },
+            { "name": "activity_type", "type": "TEXT", "nullable": false },
+            { "name": "method", "type": "TEXT", "nullable": false },
+            { "name": "status", "type": "TEXT", "nullable": false, "default": "active" },
+            { "name": "difficulty", "type": "INTEGER", "nullable": false, "default": 3 },
+            { "name": "duration_seconds", "type": "INTEGER", "nullable": false, "default": 0 },
+            { "name": "correct_count", "type": "INTEGER", "nullable": false, "default": 0 },
+            { "name": "question_count", "type": "INTEGER", "nullable": false, "default": 0 },
+            { "name": "score", "type": "REAL", "nullable": true },
+            { "name": "points", "type": "INTEGER", "nullable": false, "default": 0 },
+            { "name": "content_json", "type": "TEXT", "nullable": false },
+            { "name": "progress_json", "type": "TEXT", "nullable": false },
+            { "name": "answers_json", "type": "TEXT", "nullable": false },
+            { "name": "metrics_json", "type": "TEXT", "nullable": false },
+            { "name": "summary", "type": "TEXT", "nullable": true },
+            { "name": "created_at", "type": "TEXT", "nullable": false },
+            { "name": "updated_at", "type": "TEXT", "nullable": false },
+            { "name": "completed_at", "type": "TEXT", "nullable": true },
+            { "name": "saved_at", "type": "TEXT", "nullable": true }
+          ]
+        },
+        {
+          "name": "learning_session_events",
+          "columns": [
+            { "name": "event_id", "type": "INTEGER", "nullable": false, "primary_key": true },
+            { "name": "session_id", "type": "TEXT", "nullable": false },
+            { "name": "step_index", "type": "INTEGER", "nullable": false },
+            { "name": "event_type", "type": "TEXT", "nullable": false },
+            { "name": "question_id", "type": "TEXT", "nullable": true },
+            { "name": "answer_json", "type": "TEXT", "nullable": true },
+            { "name": "is_correct", "type": "INTEGER", "nullable": true },
+            { "name": "quality", "type": "INTEGER", "nullable": true },
+            { "name": "difficulty", "type": "INTEGER", "nullable": true },
+            { "name": "response_seconds", "type": "INTEGER", "nullable": false, "default": 0 },
+            { "name": "points", "type": "INTEGER", "nullable": false, "default": 0 },
+            { "name": "feedback", "type": "TEXT", "nullable": true },
+            { "name": "created_at", "type": "TEXT", "nullable": false }
           ]
         }
       ]
