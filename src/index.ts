@@ -1,9 +1,91 @@
 import { updateWorkers, updateSingleWorker, auditWorkers, ensureDeclaredGateways, auditResources } from "./worker-updater.ts";
-import { syncDatabases, verifyDatabases } from "./database-updater.ts";
+import { syncDatabases, verifyDatabases, schemaWorkItems } from "./database-updater.ts";
 import { syncSubjects } from "./subjects-sync.ts";
 
+// Syncing every D1 database inside a single Worker invocation exceeds the
+// Cloudflare subrequest limit (one API call per table introspection/ALTER).
+// The chained helpers below fan out one (database, table) pair per HTTP call
+// to this worker's own /storage/<db>/<table> route — each call is a separate
+// invocation with a fresh subrequest budget.
+const SELF_BASE = "https://update-client-account.danielersen-cloudflare-account.workers.dev";
+
+function selfBase(env, origin) {
+  return String(origin || env.SELF_URL || SELF_BASE).replace(/\/+$/, "");
+}
+
+// A Worker cannot fetch its own workers.dev hostname (instant 404), so the
+// chained per-table calls go through the SELF service binding when present.
+function selfFetch(env, origin, path, method) {
+  if (env.SELF?.fetch) return env.SELF.fetch(`https://update-client-account${path}`, { method });
+  return fetch(`${selfBase(env, origin)}${path}`, { method });
+}
+
+function mergeSyncReport(merged, body) {
+  for (const key of ["databases_created", "tables_created", "tables_renamed", "columns_added", "rows_inserted"]) {
+    if (Array.isArray(body[key])) merged[key].push(...body[key]);
+  }
+  if (Array.isArray(body.errors)) merged.errors.push(...body.errors);
+  for (const dbReport of body.databases || []) {
+    let slot = merged.databases.find((d) => d.name === dbReport.name);
+    if (!slot) {
+      slot = { name: dbReport.name, uuid: dbReport.uuid || null, created: false, tables: [] };
+      merged.databases.push(slot);
+    }
+    if (dbReport.uuid) slot.uuid = dbReport.uuid;
+    if (dbReport.created) slot.created = true;
+    if (dbReport.error) slot.error = dbReport.error;
+    if (Array.isArray(dbReport.tables)) slot.tables.push(...dbReport.tables);
+  }
+}
+
+function mergeVerifyReport(merged, body) {
+  for (const key of ["missing_databases", "missing_tables", "missing_columns", "extra_columns"]) {
+    if (Array.isArray(body[key])) merged[key].push(...body[key]);
+  }
+  if (Array.isArray(body.errors)) merged.errors.push(...body.errors);
+  for (const dbReport of body.databases || []) {
+    let slot = merged.databases.find((d) => d.name === dbReport.name);
+    if (!slot) {
+      slot = { name: dbReport.name, uuid: dbReport.uuid || null, exists: false, tables: [] };
+      merged.databases.push(slot);
+    }
+    if (dbReport.uuid) slot.uuid = dbReport.uuid;
+    if (dbReport.exists) slot.exists = true;
+    if (dbReport.error) slot.error = dbReport.error;
+    if (Array.isArray(dbReport.tables)) slot.tables.push(...dbReport.tables);
+  }
+}
+
+async function chainedStorage(env, origin, { method = "POST", onlyDb = null, onlyTable = null } = {}) {
+  const items = schemaWorkItems().filter(
+    (item) => (!onlyDb || item.db === onlyDb) && (!onlyTable || item.table === onlyTable)
+  );
+  const isVerify = method === "GET";
+  const merged: any = isVerify ? {
+    chained: true, items: items.length,
+    databases: [], missing_databases: [], missing_tables: [], missing_columns: [],
+    extra_columns: [], errors: [],
+  } : {
+    chained: true, items: items.length,
+    databases: [], databases_created: [], tables_created: [], tables_renamed: [],
+    columns_added: [], rows_inserted: [], errors: [],
+  };
+  for (const item of items) {
+    const path = `/storage/${encodeURIComponent(item.db)}/${encodeURIComponent(item.table)}`;
+    try {
+      const res = await selfFetch(env, origin, path, method);
+      const body: any = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body?.error || `HTTP ${res.status}`);
+      if (isVerify) mergeVerifyReport(merged, body); else mergeSyncReport(merged, body);
+    } catch (error) {
+      merged.errors.push(`${item.db}.${item.table}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  return merged;
+}
+
 // Worker redeploys + additive D1 schema sync in one pass.
-async function runAll(env) {
+async function runAll(env, origin = null) {
   const results = await updateWorkers(env.CONFIGURATION, {
     token: env.CLOUDFLARE_ACCOUNT_TOKEN,
     githubToken: env.GITHUB_TOKEN,
@@ -13,10 +95,7 @@ async function runAll(env) {
     results.push({
       name: "d1-databases",
       status: "ok",
-      report: await syncDatabases({
-        token: env.CLOUDFLARE_ACCOUNT_TOKEN,
-        accountId: env.CLOUDFLARE_ACCOUNT_ID,
-      }),
+      report: await chainedStorage(env, origin, { method: "POST" }),
     });
   } catch (error) {
     results.push({ name: "d1-databases", status: "error", error: error.message });
@@ -80,7 +159,7 @@ export default {
         if (method === "GET") {
           const [workers, storage, resources] = await Promise.all([
             auditWorkers(env.CONFIGURATION, cf).catch((e) => ({ error: e.message })),
-            verifyDatabases(cf).catch((e) => ({ error: e.message })),
+            chainedStorage(env, url.origin, { method: "GET" }).catch((e) => ({ error: e.message })),
             auditResources({ ...cf, type: "ai_gateways" }).catch((e) => ({ error: e.message })),
           ]);
           return ok({ workers, storage, ai_gateways: resources.ai_gateways, checked_at: new Date().toISOString() });
@@ -89,7 +168,7 @@ export default {
           const results: any = { workers: null, storage: null, ai_gateways: null, errors: [] };
           try { results.workers = await updateWorkers(env.CONFIGURATION, cf); }
           catch (e: any) { results.errors.push(`workers: ${e.message}`); }
-          try { results.storage = await syncDatabases(cf); }
+          try { results.storage = await chainedStorage(env, url.origin, { method: "POST" }); }
           catch (e: any) { results.errors.push(`storage: ${e.message}`); }
           try { results.ai_gateways = await ensureDeclaredGateways(env.CONFIGURATION, cf); }
           catch (e: any) { results.errors.push(`ai_gateways: ${e.message}`); }
@@ -131,9 +210,14 @@ export default {
         if ((onlyDb && !IDENT.test(onlyDb)) || (onlyTable && !IDENT.test(onlyTable))) {
           return err("Invalid database or table name");
         }
+        // A single table fits one invocation; anything wider is chained so
+        // each (db, table) pair gets its own subrequest budget.
+        const wide = !onlyTable;
         if (method === "GET") {
           try {
-            const report = await verifyDatabases({ ...cf, onlyDb, onlyTable });
+            const report = wide
+              ? await chainedStorage(env, url.origin, { method: "GET", onlyDb, onlyTable })
+              : await verifyDatabases({ ...cf, onlyDb, onlyTable });
             if (onlyDb && !report.databases.length) return err(`Unknown database '${onlyDb}'`, 404);
             if (onlyTable && !report.databases.some((d: any) => d.tables.length)) {
               return err(`Unknown table '${onlyDb}.${onlyTable}'`, 404);
@@ -142,8 +226,12 @@ export default {
           } catch (e: any) { return err(e.message, 500); }
         }
         if (method === "POST") {
-          try { return ok(await syncDatabases({ ...cf, onlyDb, onlyTable })); }
-          catch (e: any) { return err(e.message, 500); }
+          try {
+            const report = wide
+              ? await chainedStorage(env, url.origin, { method: "POST", onlyDb, onlyTable })
+              : await syncDatabases({ ...cf, onlyDb, onlyTable });
+            return ok(report);
+          } catch (e: any) { return err(e.message, 500); }
         }
         return err("Method not allowed", 405);
       }
@@ -213,7 +301,7 @@ export default {
           throw new Error("CLOUDFLARE_ACCOUNT_ID is not configured in worker secrets");
         }
         
-        const results = await runAll(env);
+        const results = await runAll(env, url.origin);
         return new Response(JSON.stringify({ results }), { headers: corsHeaders });
       } catch (error) {
         console.error("WORKER UPDATE ERROR:", error?.stack || error);
@@ -236,10 +324,7 @@ export default {
         });
       }
       try {
-        const report = await syncDatabases({
-          token: env.CLOUDFLARE_ACCOUNT_TOKEN,
-          accountId: env.CLOUDFLARE_ACCOUNT_ID,
-        });
+        const report = await chainedStorage(env, url.origin, { method: "POST" });
         return new Response(JSON.stringify(report), { headers: corsHeaders });
       } catch (error) {
         console.error("DATABASE SYNC ERROR:", error?.stack || error);
@@ -262,7 +347,7 @@ export default {
         });
       }
       ctx.waitUntil(
-        runAll(env).catch((error) => {
+        runAll(env, url.origin).catch((error) => {
           console.error("INTERNAL WORKER UPDATE ERROR:", error?.stack || error);
         })
       );
