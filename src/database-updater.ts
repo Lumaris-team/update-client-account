@@ -225,6 +225,17 @@ async function syncTable(token, accountId, dbId, table, definitions, globalRepor
 }
 
 /**
+ * Flat list of every (database, table) pair declared in schema.json.
+ * Used by the chained sync: one table per Worker invocation keeps every
+ * run under the Cloudflare subrequest limit.
+ */
+export function schemaWorkItems() {
+  return (schema.databases || []).flatMap((dbSpec: any) =>
+    (dbSpec.tables || []).map((table: any) => ({ db: dbSpec.name, table: table.name }))
+  );
+}
+
+/**
  * Reconcile every database described in schema.json.
  * @param onlyDb    restrict to one database name
  * @param onlyTable restrict to one table inside that database
