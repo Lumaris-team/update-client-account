@@ -514,6 +514,9 @@ async function resolveD1Bindings(wrangler, target, token, fetchImpl) {
       resolved.push(binding);
       continue;
     }
+    if (!binding.database_name) {
+      throw new Error(`D1 binding '${binding.binding}' needs database_name to resolve its ID`);
+    }
     let database = databases.find((item) => item.name === binding.database_name);
     if (!database?.uuid) {
       // Missing database: create it so a brand-new worker can deploy.
