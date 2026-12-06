@@ -1523,6 +1523,12 @@ export default {
               "name": "attachements_id",
               "type": "TEXT",
               "nullable": true
+            },
+            {
+              "name": "is_foreign_language",
+              "type": "INTEGER",
+              "nullable": true,
+              "default": 0
             }
           ]
         },
@@ -1699,6 +1705,12 @@ export default {
               "name": "translations",
               "type": "TEXT",
               "nullable": true
+            },
+            {
+              "name": "lesson_scope",
+              "type": "TEXT",
+              "nullable": true,
+              "default": "'chapter'"
             }
           ]
         },
