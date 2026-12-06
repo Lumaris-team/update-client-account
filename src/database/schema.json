@@ -527,6 +527,36 @@
               "name": "duration",
               "type": "INT",
               "nullable": true
+            },
+            {
+              "name": "scope",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "after_class",
+              "type": "INTEGER",
+              "nullable": true
+            },
+            {
+              "name": "frequency",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "excludes_periods",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "next_date",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "done_dates",
+              "type": "TEXT",
+              "nullable": true
             }
           ]
         },
@@ -651,6 +681,26 @@
             {
               "name": "duration",
               "type": "INT",
+              "nullable": true
+            },
+            {
+              "name": "scope",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "after_class",
+              "type": "INTEGER",
+              "nullable": true
+            },
+            {
+              "name": "next_date",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "done_dates",
+              "type": "TEXT",
               "nullable": true
             }
           ]
@@ -812,6 +862,41 @@
               "name": "duration",
               "type": "INT",
               "nullable": true
+            },
+            {
+              "name": "scope",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "after_class",
+              "type": "INTEGER",
+              "nullable": true
+            },
+            {
+              "name": "frequency",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "excludes_periods",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "next_date",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "done_dates",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "learn_method",
+              "type": "TEXT",
+              "nullable": true
             }
           ]
         },
@@ -967,6 +1052,26 @@
               "name": "duration",
               "type": "INT",
               "nullable": true
+            },
+            {
+              "name": "scope",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "after_class",
+              "type": "INTEGER",
+              "nullable": true
+            },
+            {
+              "name": "next_date",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "done_dates",
+              "type": "TEXT",
+              "nullable": true
             }
           ]
         },
@@ -1086,6 +1191,36 @@
             {
               "name": "duration",
               "type": "INT",
+              "nullable": true
+            },
+            {
+              "name": "scope",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "after_class",
+              "type": "INTEGER",
+              "nullable": true
+            },
+            {
+              "name": "frequency",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "excludes_periods",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "next_date",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "done_dates",
+              "type": "TEXT",
               "nullable": true
             }
           ]
@@ -1246,6 +1381,36 @@
             {
               "name": "duration",
               "type": "INT",
+              "nullable": true
+            },
+            {
+              "name": "scope",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "after_class",
+              "type": "INTEGER",
+              "nullable": true
+            },
+            {
+              "name": "frequency",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "excludes_periods",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "next_date",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "done_dates",
+              "type": "TEXT",
               "nullable": true
             }
           ]
@@ -1466,6 +1631,72 @@
             },
             {
               "name": "methods",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "session_date",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "awaiting_evaluation",
+              "type": "INTEGER",
+              "nullable": true,
+              "default": 0
+            },
+            {
+              "name": "review_plan",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "teacher_notes",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "attachements_id",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "mastery",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "gaps",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "diagram",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "mind_card",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "error_log",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "definitions",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "key_concepts",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "translations",
               "type": "TEXT",
               "nullable": true
             }
@@ -1713,6 +1944,127 @@
             },
             {
               "name": "signature",
+              "type": "TEXT",
+              "nullable": true
+            }
+          ]
+        },
+        {
+          "name": "ed_imports",
+          "columns": [
+            {
+              "name": "id",
+              "type": "INTEGER",
+              "nullable": true,
+              "primary_key": true
+            },
+            {
+              "name": "kind",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "eleve_id",
+              "type": "INTEGER",
+              "nullable": true
+            },
+            {
+              "name": "payload",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "created_at",
+              "type": "TEXT",
+              "nullable": false
+            }
+          ]
+        },
+        {
+          "name": "ed_timetable",
+          "columns": [
+            {
+              "name": "id",
+              "type": "INTEGER",
+              "nullable": true,
+              "primary_key": true
+            },
+            {
+              "name": "payload",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "created_at",
+              "type": "TEXT",
+              "nullable": false
+            }
+          ]
+        },
+        {
+          "name": "homeworks",
+          "columns": [
+            {
+              "name": "id_devoir",
+              "type": "TEXT",
+              "nullable": true,
+              "primary_key": true
+            },
+            {
+              "name": "date",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "signature",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "title",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "subject",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "done",
+              "type": "INTEGER",
+              "nullable": false,
+              "default": 0
+            },
+            {
+              "name": "is_new",
+              "type": "INTEGER",
+              "nullable": false,
+              "default": 0
+            },
+            {
+              "name": "deleted",
+              "type": "INTEGER",
+              "nullable": false,
+              "default": 0
+            },
+            {
+              "name": "first_seen",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "last_seen",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "last_changed",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "raw",
               "type": "TEXT",
               "nullable": true
             }
@@ -2005,47 +2357,206 @@
         {
           "name": "learning_sessions",
           "columns": [
-            { "name": "id", "type": "TEXT", "nullable": false, "primary_key": true },
-            { "name": "subject_id", "type": "INTEGER", "nullable": true },
-            { "name": "subject_name", "type": "TEXT", "nullable": true },
-            { "name": "chapter_id", "type": "INTEGER", "nullable": false },
-            { "name": "chapter_name", "type": "TEXT", "nullable": false },
-            { "name": "activity_type", "type": "TEXT", "nullable": false },
-            { "name": "method", "type": "TEXT", "nullable": false },
-            { "name": "status", "type": "TEXT", "nullable": false, "default": "active" },
-            { "name": "difficulty", "type": "INTEGER", "nullable": false, "default": 3 },
-            { "name": "duration_seconds", "type": "INTEGER", "nullable": false, "default": 0 },
-            { "name": "correct_count", "type": "INTEGER", "nullable": false, "default": 0 },
-            { "name": "question_count", "type": "INTEGER", "nullable": false, "default": 0 },
-            { "name": "score", "type": "REAL", "nullable": true },
-            { "name": "points", "type": "INTEGER", "nullable": false, "default": 0 },
-            { "name": "content_json", "type": "TEXT", "nullable": false },
-            { "name": "progress_json", "type": "TEXT", "nullable": false },
-            { "name": "answers_json", "type": "TEXT", "nullable": false },
-            { "name": "metrics_json", "type": "TEXT", "nullable": false },
-            { "name": "summary", "type": "TEXT", "nullable": true },
-            { "name": "created_at", "type": "TEXT", "nullable": false },
-            { "name": "updated_at", "type": "TEXT", "nullable": false },
-            { "name": "completed_at", "type": "TEXT", "nullable": true },
-            { "name": "saved_at", "type": "TEXT", "nullable": true }
+            {
+              "name": "id",
+              "type": "TEXT",
+              "nullable": false,
+              "primary_key": true
+            },
+            {
+              "name": "subject_id",
+              "type": "INTEGER",
+              "nullable": true
+            },
+            {
+              "name": "subject_name",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "chapter_id",
+              "type": "INTEGER",
+              "nullable": false
+            },
+            {
+              "name": "chapter_name",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "activity_type",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "method",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "status",
+              "type": "TEXT",
+              "nullable": false,
+              "default": "active"
+            },
+            {
+              "name": "difficulty",
+              "type": "INTEGER",
+              "nullable": false,
+              "default": 3
+            },
+            {
+              "name": "duration_seconds",
+              "type": "INTEGER",
+              "nullable": false,
+              "default": 0
+            },
+            {
+              "name": "correct_count",
+              "type": "INTEGER",
+              "nullable": false,
+              "default": 0
+            },
+            {
+              "name": "question_count",
+              "type": "INTEGER",
+              "nullable": false,
+              "default": 0
+            },
+            {
+              "name": "score",
+              "type": "REAL",
+              "nullable": true
+            },
+            {
+              "name": "points",
+              "type": "INTEGER",
+              "nullable": false,
+              "default": 0
+            },
+            {
+              "name": "content_json",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "progress_json",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "answers_json",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "metrics_json",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "summary",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "created_at",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "updated_at",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "completed_at",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "saved_at",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "linked_tasks_id",
+              "type": "INTEGER",
+              "nullable": true
+            }
           ]
         },
         {
           "name": "learning_session_events",
           "columns": [
-            { "name": "event_id", "type": "INTEGER", "nullable": false, "primary_key": true },
-            { "name": "session_id", "type": "TEXT", "nullable": false },
-            { "name": "step_index", "type": "INTEGER", "nullable": false },
-            { "name": "event_type", "type": "TEXT", "nullable": false },
-            { "name": "question_id", "type": "TEXT", "nullable": true },
-            { "name": "answer_json", "type": "TEXT", "nullable": true },
-            { "name": "is_correct", "type": "INTEGER", "nullable": true },
-            { "name": "quality", "type": "INTEGER", "nullable": true },
-            { "name": "difficulty", "type": "INTEGER", "nullable": true },
-            { "name": "response_seconds", "type": "INTEGER", "nullable": false, "default": 0 },
-            { "name": "points", "type": "INTEGER", "nullable": false, "default": 0 },
-            { "name": "feedback", "type": "TEXT", "nullable": true },
-            { "name": "created_at", "type": "TEXT", "nullable": false }
+            {
+              "name": "event_id",
+              "type": "INTEGER",
+              "nullable": false,
+              "primary_key": true
+            },
+            {
+              "name": "session_id",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "step_index",
+              "type": "INTEGER",
+              "nullable": false
+            },
+            {
+              "name": "event_type",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "question_id",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "answer_json",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "is_correct",
+              "type": "INTEGER",
+              "nullable": true
+            },
+            {
+              "name": "quality",
+              "type": "INTEGER",
+              "nullable": true
+            },
+            {
+              "name": "difficulty",
+              "type": "INTEGER",
+              "nullable": true
+            },
+            {
+              "name": "response_seconds",
+              "type": "INTEGER",
+              "nullable": false,
+              "default": 0
+            },
+            {
+              "name": "points",
+              "type": "INTEGER",
+              "nullable": false,
+              "default": 0
+            },
+            {
+              "name": "feedback",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "created_at",
+              "type": "TEXT",
+              "nullable": false
+            }
           ]
         }
       ]
