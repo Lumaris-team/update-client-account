@@ -7,7 +7,7 @@
   "compatibility_flags": ["nodejs_compat"],
 
   "vars": {
-    "CONFIGURATION": "{\"ed-client-worker\":\"https://github.com/Lumaris-team/ed-client-worker\",\"mega-client-worker\":\"https://github.com/Lumaris-team/mega-client-worker\",\"authentication-client-worker\":\"https://github.com/Lumaris-team/authentication-client-worker\",\"crons-client-worker\":\"https://github.com/Lumaris-team/crons-client-worker\",\"ai-client-worker\":\"https://github.com/Lumaris-team/ai-client-worker\",\"main-client-worker\":\"https://github.com/Lumaris-team/main-client-worker\"}"
+    "CONFIGURATION": "{\"update-client-account\":\"https://github.com/Lumaris-team/update-client-account\",\"ed-client-worker\":\"https://github.com/Lumaris-team/ed-client-worker\",\"mega-client-worker\":\"https://github.com/Lumaris-team/mega-client-worker\",\"authentication-client-worker\":\"https://github.com/Lumaris-team/authentication-client-worker\",\"crons-client-worker\":\"https://github.com/Lumaris-team/crons-client-worker\",\"ai-client-worker\":\"https://github.com/Lumaris-team/ai-client-worker\",\"main-client-worker\":\"https://github.com/Lumaris-team/main-client-worker\"}"
   },
 
   // No cron here — the daily redeploy is triggered at 02:00 by the
