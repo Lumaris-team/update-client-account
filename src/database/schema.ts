@@ -1711,6 +1711,11 @@ export default {
               "type": "TEXT",
               "nullable": true,
               "default": "'chapter'"
+            },
+            {
+              "name": "evaluations",
+              "type": "TEXT",
+              "nullable": true
             }
           ]
         },
