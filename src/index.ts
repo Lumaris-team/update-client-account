@@ -70,15 +70,28 @@ async function chainedStorage(env, origin, { method = "POST", onlyDb = null, onl
     databases: [], databases_created: [], tables_created: [], tables_renamed: [],
     columns_added: [], rows_inserted: [], errors: [],
   };
+  // Group work by database: an unscoped run makes ONE self-call per database
+  // (8 fetches) instead of one per table (37+) — each /storage/<db> child then
+  // chains its own tables inside its own subrequest budget. Scoped runs
+  // (onlyDb / onlyTable) keep the per-table fan-out since they fit easily.
+  const byDb = new Map<string, typeof items>();
   for (const item of items) {
-    const path = `/storage/${encodeURIComponent(item.db)}/${encodeURIComponent(item.table)}`;
-    try {
-      const res = await selfFetch(env, origin, path, method);
-      const body: any = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(body?.error || `HTTP ${res.status}`);
-      if (isVerify) mergeVerifyReport(merged, body); else mergeSyncReport(merged, body);
-    } catch (error) {
-      merged.errors.push(`${item.db}.${item.table}: ${error instanceof Error ? error.message : String(error)}`);
+    if (!byDb.has(item.db)) byDb.set(item.db, []);
+    byDb.get(item.db)!.push(item);
+  }
+  for (const [dbName, dbItems] of byDb) {
+    const paths = (onlyDb || onlyTable || dbItems.length === 1)
+      ? dbItems.map((i) => `/storage/${encodeURIComponent(i.db)}/${encodeURIComponent(i.table)}`)
+      : [`/storage/${encodeURIComponent(dbName)}`];
+    for (const path of paths) {
+      try {
+        const res = await selfFetch(env, origin, path, method);
+        const body: any = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(body?.error || `HTTP ${res.status}`);
+        if (isVerify) mergeVerifyReport(merged, body); else mergeSyncReport(merged, body);
+      } catch (error) {
+        merged.errors.push(`${dbName}: ${error instanceof Error ? error.message : String(error)}`);
+      }
     }
   }
   return merged;
@@ -92,11 +105,12 @@ async function runAll(env, origin = null) {
     accountId: env.CLOUDFLARE_ACCOUNT_ID,
   });
   try {
-    results.push({
-      name: "d1-databases",
-      status: "ok",
-      report: await chainedStorage(env, origin, { method: "POST" }),
-    });
+    // Self-call into /storage: the chained D1 sync gets its own invocation
+    // and subrequest budget instead of sharing this one with updateWorkers.
+    const res = await selfFetch(env, origin, "/storage", "POST");
+    const report: any = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(report?.error || `HTTP ${res.status}`);
+    results.push({ name: "d1-databases", status: "ok", report });
   } catch (error) {
     results.push({ name: "d1-databases", status: "error", error: error.message });
   }
@@ -157,18 +171,24 @@ export default {
       // ---------- /all ----------
       if (root === "all" && seg.length === 1) {
         if (method === "GET") {
-          const [workers, storage, resources] = await Promise.all([
+          const [workers, resources] = await Promise.all([
             auditWorkers(env.CONFIGURATION, cf).catch((e) => ({ error: e.message })),
-            chainedStorage(env, url.origin, { method: "GET" }).catch((e) => ({ error: e.message })),
             auditResources({ ...cf, type: "ai_gateways" }).catch((e) => ({ error: e.message })),
           ]);
+          // Storage verify via self-call: fresh subrequest budget.
+          const storageRes = await selfFetch(env, url.origin, "/storage", "GET");
+          const storage = await storageRes.json().catch(() => ({}));
           return ok({ workers, storage, ai_gateways: resources.ai_gateways, checked_at: new Date().toISOString() });
         }
         if (method === "POST") {
           const results: any = { workers: null, storage: null, ai_gateways: null, errors: [] };
           try { results.workers = await updateWorkers(env.CONFIGURATION, cf); }
           catch (e: any) { results.errors.push(`workers: ${e.message}`); }
-          try { results.storage = await chainedStorage(env, url.origin, { method: "POST" }); }
+          try {
+            const res = await selfFetch(env, url.origin, "/storage", "POST");
+            results.storage = await res.json().catch(() => ({}));
+            if (!res.ok) results.errors.push(`storage: ${results.storage?.error || `HTTP ${res.status}`}`);
+          }
           catch (e: any) { results.errors.push(`storage: ${e.message}`); }
           try { results.ai_gateways = await ensureDeclaredGateways(env.CONFIGURATION, cf); }
           catch (e: any) { results.errors.push(`ai_gateways: ${e.message}`); }
