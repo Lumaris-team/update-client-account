@@ -1529,6 +1529,40 @@
               "type": "INTEGER",
               "nullable": true,
               "default": 0
+            },
+            {
+              "name": "foreign_language",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "icon_id",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "chapters_diagram",
+              "type": "INTEGER",
+              "nullable": true,
+              "default": 0
+            },
+            {
+              "name": "has_calculator",
+              "type": "INTEGER",
+              "nullable": true,
+              "default": 0
+            },
+            {
+              "name": "has_converter",
+              "type": "INTEGER",
+              "nullable": true,
+              "default": 0
+            },
+            {
+              "name": "has_readings",
+              "type": "INTEGER",
+              "nullable": true,
+              "default": 0
             }
           ]
         },
@@ -1716,6 +1750,12 @@
               "name": "evaluations",
               "type": "TEXT",
               "nullable": true
+            },
+            {
+              "name": "is_book",
+              "type": "INTEGER",
+              "nullable": true,
+              "default": 0
             }
           ]
         },
