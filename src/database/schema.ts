@@ -539,6 +539,16 @@ export default {
               "nullable": true
             },
             {
+              "name": "daypart",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "validated",
+              "type": "INTEGER",
+              "nullable": true
+            },
+            {
               "name": "frequency",
               "type": "TEXT",
               "nullable": true
@@ -690,6 +700,16 @@ export default {
             },
             {
               "name": "after_class",
+              "type": "INTEGER",
+              "nullable": true
+            },
+            {
+              "name": "daypart",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "validated",
               "type": "INTEGER",
               "nullable": true
             },
@@ -870,6 +890,16 @@ export default {
             },
             {
               "name": "after_class",
+              "type": "INTEGER",
+              "nullable": true
+            },
+            {
+              "name": "daypart",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "validated",
               "type": "INTEGER",
               "nullable": true
             },
@@ -1064,6 +1094,16 @@ export default {
               "nullable": true
             },
             {
+              "name": "daypart",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "validated",
+              "type": "INTEGER",
+              "nullable": true
+            },
+            {
               "name": "next_date",
               "type": "TEXT",
               "nullable": true
@@ -1204,6 +1244,16 @@ export default {
               "nullable": true
             },
             {
+              "name": "daypart",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "validated",
+              "type": "INTEGER",
+              "nullable": true
+            },
+            {
               "name": "frequency",
               "type": "TEXT",
               "nullable": true
@@ -1220,6 +1270,11 @@ export default {
             },
             {
               "name": "done_dates",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "trashed_at",
               "type": "TEXT",
               "nullable": true
             }
@@ -1394,6 +1449,16 @@ export default {
               "nullable": true
             },
             {
+              "name": "daypart",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "validated",
+              "type": "INTEGER",
+              "nullable": true
+            },
+            {
               "name": "frequency",
               "type": "TEXT",
               "nullable": true
@@ -1410,6 +1475,11 @@ export default {
             },
             {
               "name": "done_dates",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "trashed_at",
               "type": "TEXT",
               "nullable": true
             }
@@ -1794,6 +1864,204 @@ export default {
             },
             {
               "name": "updated_at",
+              "type": "TEXT",
+              "nullable": true
+            }
+          ]
+        },
+        {
+          "name": "trash_chapters",
+          "columns": [
+            {
+              "name": "lesson_id",
+              "type": "INT",
+              "nullable": false
+            },
+            {
+              "name": "lesson_name",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "lesson_description",
+              "type": "",
+              "nullable": true
+            },
+            {
+              "name": "parents_lessons_id",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "childs_lessons_id",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "subject_id",
+              "type": "INT",
+              "nullable": false
+            },
+            {
+              "name": "ai_comments",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "comments",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "tests_date",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "body",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "raw_lessons",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "raw_recorded_lessons",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "flashcards",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "tests",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "tests_results",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "linked_files",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "linked_quizlets",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "linked_websites",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "is_method",
+              "type": "BOOLEAN",
+              "nullable": false
+            },
+            {
+              "name": "is_yearly",
+              "type": "BOOLEAN",
+              "nullable": false
+            },
+            {
+              "name": "methods",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "session_date",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "awaiting_evaluation",
+              "type": "INTEGER",
+              "nullable": true,
+              "default": 0
+            },
+            {
+              "name": "review_plan",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "teacher_notes",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "attachements_id",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "mastery",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "gaps",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "diagram",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "mind_card",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "error_log",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "definitions",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "key_concepts",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "translations",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "lesson_scope",
+              "type": "TEXT",
+              "nullable": true,
+              "default": "'chapter'"
+            },
+            {
+              "name": "evaluations",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "is_book",
+              "type": "INTEGER",
+              "nullable": true,
+              "default": 0
+            },
+            {
+              "name": "trashed_at",
               "type": "TEXT",
               "nullable": true
             }
@@ -2243,6 +2511,45 @@ export default {
           ]
         },
         {
+          "name": "workspace_prefs",
+          "columns": [
+            {
+              "name": "user_id",
+              "type": "TEXT",
+              "nullable": false,
+              "primary_key": true
+            },
+            {
+              "name": "setting",
+              "type": "TEXT",
+              "nullable": false,
+              "primary_key": true
+            },
+            {
+              "name": "default_value",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "value",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "active",
+              "type": "TEXT",
+              "nullable": false,
+              "default": "1"
+            },
+            {
+              "name": "updated_at",
+              "type": "TIMESTAMP",
+              "nullable": true,
+              "default_sql": "CURRENT_TIMESTAMP"
+            }
+          ]
+        },
+        {
           "name": "personalization",
           "columns": [
             {
@@ -2402,6 +2709,17 @@ export default {
               "type": "TEXT",
               "nullable": false,
               "default_sql": "datetime('now')"
+            },
+            {
+              "name": "source",
+              "type": "TEXT",
+              "nullable": false,
+              "default": "mega"
+            },
+            {
+              "name": "remote_path",
+              "type": "TEXT",
+              "nullable": true
             }
           ]
         }

@@ -2402,6 +2402,17 @@
               "type": "TEXT",
               "nullable": false,
               "default_sql": "datetime('now')"
+            },
+            {
+              "name": "source",
+              "type": "TEXT",
+              "nullable": false,
+              "default": "mega"
+            },
+            {
+              "name": "remote_path",
+              "type": "TEXT",
+              "nullable": true
             }
           ]
         }

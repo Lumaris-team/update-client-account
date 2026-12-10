@@ -1,6 +1,7 @@
 import { updateWorkers, updateSingleWorker, auditWorkers, ensureDeclaredGateways, auditResources } from "./worker-updater.ts";
 import { syncDatabases, verifyDatabases, schemaWorkItems } from "./database-updater.ts";
 import { syncSubjects } from "./subjects-sync.ts";
+import { handleCredentialsRoute } from "./credentials.ts";
 
 // Syncing every D1 database inside a single Worker invocation exceeds the
 // Cloudflare subrequest limit (one API call per table introspection/ALTER).
@@ -290,6 +291,11 @@ export default {
           return ok(report);
         } catch (e: any) { return err(e.message, 500); }
       }
+
+      // ---------- /credentials[/<worker>/<secret>] ----------
+      // Managed external-account secrets (MEGA_*, ED_*) — set/clear/status.
+      const credResp = await handleCredentialsRoute(url, method, request, env);
+      if (credResp) return credResp;
 
       // ---------- /resources[/<type>] ----------
       if (root === "resources" && seg.length <= 2) {
