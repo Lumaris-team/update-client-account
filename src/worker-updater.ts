@@ -221,10 +221,13 @@ async function readArchive(response) {
 
 function existingBindings(settings) {
   const bindings = settings?.bindings ||
+    settings?.resources?.bindings ||
     settings?.metadata?.bindings ||
     settings?.result?.bindings ||
+    settings?.result?.resources?.bindings ||
     settings?.result?.settings?.bindings ||
-    settings?.result?.metadata?.bindings;
+    settings?.result?.metadata?.bindings ||
+    settings?.result?.metadata?.resources?.bindings;
   return Array.isArray(bindings) ? bindings : [];
 }
 
@@ -332,13 +335,27 @@ async function requestJson(url, options = {}, fetchImpl = fetch): Promise<any> {
 }
 
 async function readLatestVersion(target, token, fetchImpl) {
-  const response = await fetchImpl(
+  const listResponse = await fetchImpl(
     `${CLOUDFLARE_API}/accounts/${target.accountId}/workers/scripts/${encodeURIComponent(target.worker)}/versions`,
     { headers: cloudflareHeaders(token) }
   );
-  if (!response.ok) return null;
-  const body: any = await response.json();
-  return Array.isArray(body.result) ? body.result[0] || null : null;
+  if (!listResponse.ok) return null;
+  const listBody: any = await listResponse.json();
+  // The versions list returns { result: { items: [...] } } — bindings only
+  // appear on the per-version detail endpoint.
+  const items = Array.isArray(listBody.result)
+    ? listBody.result
+    : listBody.result?.items;
+  const latest = Array.isArray(items) ? items[0] : null;
+  const versionId = latest?.id || latest?.version_id;
+  if (!versionId) return latest || null;
+  const detailResponse = await fetchImpl(
+    `${CLOUDFLARE_API}/accounts/${target.accountId}/workers/scripts/${encodeURIComponent(target.worker)}/versions/${encodeURIComponent(versionId)}`,
+    { headers: cloudflareHeaders(token) }
+  );
+  if (!detailResponse.ok) return latest;
+  const detailBody: any = await detailResponse.json();
+  return detailBody.result || latest;
 }
 
 async function verifySecretStoreBindings(target, wrangler, token, latestVersion, fetchImpl) {
