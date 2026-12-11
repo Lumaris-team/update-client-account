@@ -98,24 +98,16 @@ async function chainedStorage(env, origin, { method = "POST", onlyDb = null, onl
   return merged;
 }
 
-// Worker redeploys + additive D1 schema sync in one pass.
+// Worker redeploys only. The D1 schema sync is NOT chained here: updateWorkers
+// already consumes the invocation's whole subrequest budget, so the /storage
+// fan-out must run in its own invocation — see /api/internal/sync-databases,
+// triggered separately by crons-client-worker.
 async function runAll(env, origin = null) {
-  const results = await updateWorkers(env.CONFIGURATION, {
+  return updateWorkers(env.CONFIGURATION, {
     token: env.CLOUDFLARE_ACCOUNT_TOKEN,
     githubToken: env.GITHUB_TOKEN,
     accountId: env.CLOUDFLARE_ACCOUNT_ID,
   });
-  try {
-    // Self-call into /storage: the chained D1 sync gets its own invocation
-    // and subrequest budget instead of sharing this one with updateWorkers.
-    const res = await selfFetch(env, origin, "/storage", "POST");
-    const report: any = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(report?.error || `HTTP ${res.status}`);
-    results.push({ name: "d1-databases", status: "ok", report });
-  } catch (error) {
-    results.push({ name: "d1-databases", status: "error", error: error.message });
-  }
-  return results;
 }
 
 export default {
@@ -376,6 +368,28 @@ export default {
         runAll(env, url.origin).catch((error) => {
           console.error("INTERNAL WORKER UPDATE ERROR:", error?.stack || error);
         })
+      );
+      return new Response(JSON.stringify({ accepted: true }), {
+        status: 202,
+        headers: corsHeaders,
+      });
+    }
+
+    // Additive D1 schema sync as its own invocation — the worker redeploy pass
+    // spends the entire subrequest budget, so this cannot share runAll's.
+    // Replies 202 and runs the chained /storage fan-out via ctx.waitUntil.
+    if (url.pathname === "/api/internal/sync-databases") {
+      if (!isInternal) return new Response("Not found", { status: 404 });
+      if (method !== "POST") {
+        return new Response(JSON.stringify({ error: "Method not allowed" }), {
+          status: 405,
+          headers: { ...corsHeaders, Allow: "POST" },
+        });
+      }
+      ctx.waitUntil(
+        chainedStorage(env, url.origin, { method: "POST" })
+          .then((report) => console.log("INTERNAL DB SYNC:", JSON.stringify(report).slice(0, 4000)))
+          .catch((error) => console.error("INTERNAL DB SYNC ERROR:", error?.stack || error))
       );
       return new Response(JSON.stringify({ accepted: true }), {
         status: 202,

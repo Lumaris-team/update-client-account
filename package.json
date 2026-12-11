@@ -20,6 +20,6 @@
     "wrangler": "^4.156.0"
   },
   "dependencies": {
-    "sucrase": "^3.35.0"
+    "@babel/standalone": "^7.26.4"
   }
 }

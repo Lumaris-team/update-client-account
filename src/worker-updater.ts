@@ -1,4 +1,4 @@
-import { transform } from "sucrase";
+import * as babel from "@babel/standalone";
 
 const GITHUB_API = "https://api.github.com";
 const CLOUDFLARE_API = "https://api.cloudflare.com/client/v4";
@@ -66,8 +66,15 @@ function transpileTypeScript(contents, assetsDirectory) {
     const ext = path.slice(path.lastIndexOf("."));
     if (ext !== ".ts" && ext !== ".tsx") continue;
     let code = decoder.decode(bytes);
-    code = transform(code, {
-      transforms: ext === ".tsx" ? ["typescript", "jsx"] : ["typescript"],
+    // @babel/standalone: browser-safe, no Node builtins (unlike sucrase whose
+    // esm.sh bundle imports node/buffer.mjs — rejected by the Workers runtime).
+    code = babel.transform(code, {
+      filename: path,
+      presets: ext === ".tsx"
+        ? [["typescript", { isTSX: true, allExtensions: true }]]
+        : ["typescript"],
+      babelrc: false,
+      configFile: false,
     }).code;
     code = code.replace(RELATIVE_SPECIFIER, (match, prefix, specifier) => {
       const rewritten = specifier.replace(/\.tsx?$/, ".js");
