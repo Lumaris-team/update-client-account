@@ -757,6 +757,25 @@ function injectJwtSecret(wrangler, jwtSecret) {
   };
 }
 
+// Last-resort lookup before minting a fresh JWT secret: reuse the secret
+// deployed on the sibling JWT worker so a single-worker redeploy (or one that
+// lost its own binding) cannot silently desynchronize the pair.
+async function siblingJwtSecret(target, token, fetchImpl) {
+  for (const sibling of JWT_AUTH_WORKERS) {
+    if (sibling === target.name) continue;
+    try {
+      const latest = await readLatestVersion(
+        { name: sibling, worker: sibling, accountId: target.accountId },
+        token,
+        fetchImpl
+      );
+      const existing = existingJwtSecret(latest);
+      if (existing) return existing;
+    } catch { /* sibling may not exist or be unreachable */ }
+  }
+  return null;
+}
+
 export async function updateWorker(
   target: any,
   { token, githubToken, accountId, jwtSecret, jwtSecretState, fetchImpl = fetch }: any = {}
@@ -782,6 +801,7 @@ export async function updateWorker(
     const resolvedSecret = sharedSecret ||
       existingJwtSecret(previousSettings) ||
       jwtSecret ||
+      (await siblingJwtSecret(target, token, fetchImpl)) ||
       `${crypto.randomUUID()}${crypto.randomUUID()}`;
     if (jwtSecretState) jwtSecretState.value = resolvedSecret;
     repository.wrangler = injectJwtSecret(repository.wrangler, resolvedSecret);
@@ -831,6 +851,18 @@ export async function updateWorkers(
 ) {
   const results = [];
   const jwtSecretState: { value?: string } = {};
+  // Seed the shared JWT secret from whatever is already deployed. Without this,
+  // the first JWT worker keeps its own existing secret while the second would
+  // fall back to a fresh random one whenever the first deploy changed nothing —
+  // leaving the pair permanently mismatched (bad_signature on every request).
+  for (const target of parseConfiguration(configuration)) {
+    if (!JWT_AUTH_WORKERS.has(target.name) || jwtSecretState.value) continue;
+    try {
+      const latest = await readLatestVersion({ ...target, accountId: target.accountId || accountId }, token, fetchImpl);
+      const existing = existingJwtSecret(latest);
+      if (existing) jwtSecretState.value = existing;
+    } catch { /* worker may not exist yet — the per-target deploy handles it */ }
+  }
   for (const target of parseConfiguration(configuration)) {
     try {
       results.push(await updateWorker(target, {
