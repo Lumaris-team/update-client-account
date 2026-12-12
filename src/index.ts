@@ -1,4 +1,4 @@
-import { updateWorkers, updateSingleWorker, auditWorkers, ensureDeclaredGateways, auditResources } from "./worker-updater.ts";
+import { updateSingleWorker, auditWorkers, ensureDeclaredGateways, auditResources, parseConfiguration } from "./worker-updater.ts";
 import { syncDatabases, verifyDatabases, schemaWorkItems } from "./database-updater.ts";
 import { syncSubjects } from "./subjects-sync.ts";
 import { handleCredentialsRoute } from "./credentials.ts";
@@ -98,16 +98,59 @@ async function chainedStorage(env, origin, { method = "POST", onlyDb = null, onl
   return merged;
 }
 
-// Worker redeploys only. The D1 schema sync is NOT chained here: updateWorkers
-// already consumes the invocation's whole subrequest budget, so the /storage
+// Worker redeploys only. The D1 schema sync is NOT chained here: the /storage
 // fan-out must run in its own invocation — see /api/internal/sync-databases,
 // triggered separately by crons-client-worker.
+//
+// Each worker deploy burns dozens of subrequests (repo tarball, esm.sh
+// bundles, several Cloudflare API calls). Deploying the whole fleet in one
+// invocation exhausts the per-invocation subrequest budget and the tail
+// workers fail with "Too many subrequests". So runAll chains one self-request
+// per worker through /workers/<name> — every deploy gets a fresh budget.
+// JWT safety is preserved: updateWorker reuses the secret already deployed on
+// each JWT worker (or the sibling's), so splitting the run cannot desync the
+// authentication/main pair.
 async function runAll(env, origin = null) {
-  return updateWorkers(env.CONFIGURATION, {
-    token: env.CLOUDFLARE_ACCOUNT_TOKEN,
-    githubToken: env.GITHUB_TOKEN,
-    accountId: env.CLOUDFLARE_ACCOUNT_ID,
-  });
+  const targets = parseConfiguration(env.CONFIGURATION);
+  const results = [];
+  for (const target of targets) {
+    try {
+      const res = await selfFetch(env, origin, `/workers/${encodeURIComponent(target.name)}`, "POST");
+      const body: any = await res.json().catch(() => ({}));
+      results.push(res.ok
+        ? body
+        : { name: target.name, status: "error", error: body?.error || `HTTP ${res.status}` });
+    } catch (error: any) {
+      results.push({ name: target.name, status: "error", error: error?.message || String(error) });
+    }
+  }
+  return results;
+}
+
+// One trigger → everything, in parallel. Each leg is a self-request through
+// the SELF binding, so it runs in its own invocation with a fresh subrequest
+// budget; the parent only spends one subrequest per leg. Legs:
+//   /workers  — chained per-worker deploys (runAll)
+//   /storage  — chained per-table D1 schema sync
+//   /gateway  — AI gateways declared by the repos' wrangler files
+//   /subjects — ÉcoleDirecte subjects reconciliation
+async function fanOutAll(env, origin) {
+  const legs = [
+    ["/workers", "workers"],
+    ["/storage", "storage"],
+    ["/gateway", "ai_gateways"],
+    ["/subjects", "subjects"],
+  ];
+  const entries = await Promise.all(legs.map(async ([path, key]) => {
+    try {
+      const res = await selfFetch(env, origin, path, "POST");
+      const body: any = await res.json().catch(() => ({}));
+      return [key, res.ok ? body : { error: body?.error || `HTTP ${res.status}` }];
+    } catch (error: any) {
+      return [key, { error: error?.message || String(error) }];
+    }
+  }));
+  return Object.fromEntries(entries);
 }
 
 export default {
@@ -174,29 +217,14 @@ export default {
           return ok({ workers, storage, ai_gateways: resources.ai_gateways, checked_at: new Date().toISOString() });
         }
         if (method === "POST") {
-          const results: any = { workers: null, storage: null, ai_gateways: null, errors: [] };
-          try { results.workers = await updateWorkers(env.CONFIGURATION, cf); }
-          catch (e: any) { results.errors.push(`workers: ${e.message}`); }
-          try {
-            const res = await selfFetch(env, url.origin, "/storage", "POST");
-            results.storage = await res.json().catch(() => ({}));
-            if (!res.ok) results.errors.push(`storage: ${results.storage?.error || `HTTP ${res.status}`}`);
-          }
-          catch (e: any) { results.errors.push(`storage: ${e.message}`); }
-          try { results.ai_gateways = await ensureDeclaredGateways(env.CONFIGURATION, cf); }
-          catch (e: any) { results.errors.push(`ai_gateways: ${e.message}`); }
-          try {
-            results.subjects = await syncSubjects({
-              ...cf,
-              apply: true,
-              edFetch: (path: string) =>
-                env.ED_CLIENT
-                  ? env.ED_CLIENT.fetch(`https://ed-client${path}`)
-                  : Promise.reject(new Error("ED_CLIENT service binding is not configured")),
-            });
-          }
-          catch (e: any) { results.errors.push(`subjects: ${e.message}`); }
-          return ok(results);
+          // Fan-out: every leg self-dispatches into its own invocation —
+          // workers, D1 schema, AI gateways and subjects all run in parallel,
+          // each with a fresh subrequest budget.
+          const report = await fanOutAll(env, url.origin);
+          const errors = Object.entries(report)
+            .filter(([, v]: any) => v?.error)
+            .map(([k, v]: any) => `${k}: ${v.error}`);
+          return ok({ ...report, errors });
         }
         return err("Method not allowed", 405);
       }
@@ -210,7 +238,7 @@ export default {
         if (method === "POST") {
           try {
             if (a) return ok(await updateSingleWorker(env.CONFIGURATION, a, cf));
-            return ok(await updateWorkers(env.CONFIGURATION, cf));
+            return ok(await runAll(env, url.origin));
           } catch (e: any) { return err(e.message, 500); }
         }
         return err("Method not allowed", 405);
@@ -390,6 +418,28 @@ export default {
         chainedStorage(env, url.origin, { method: "POST" })
           .then((report) => console.log("INTERNAL DB SYNC:", JSON.stringify(report).slice(0, 4000)))
           .catch((error) => console.error("INTERNAL DB SYNC ERROR:", error?.stack || error))
+      );
+      return new Response(JSON.stringify({ accepted: true }), {
+        status: 202,
+        headers: corsHeaders,
+      });
+    }
+
+    // EVERYTHING at once: workers + D1 schema + AI gateways + subjects, all
+    // fanned out as parallel self-requests (each leg = its own invocation).
+    // Replies 202 and runs the whole pass via ctx.waitUntil.
+    if (url.pathname === "/api/internal/all") {
+      if (!isInternal) return new Response("Not found", { status: 404 });
+      if (method !== "POST") {
+        return new Response(JSON.stringify({ error: "Method not allowed" }), {
+          status: 405,
+          headers: { ...corsHeaders, Allow: "POST" },
+        });
+      }
+      ctx.waitUntil(
+        fanOutAll(env, url.origin)
+          .then((report) => console.log("INTERNAL FANOUT:", JSON.stringify(report).slice(0, 8000)))
+          .catch((error) => console.error("INTERNAL FANOUT ERROR:", error?.stack || error))
       );
       return new Response(JSON.stringify({ accepted: true }), {
         status: 202,
