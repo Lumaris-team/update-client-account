@@ -2,7 +2,9 @@ import schema from "./database/schema.js";
 
 // Additive-only D1 reconciler driven by src/database/schema.json.
 // Capabilities: create databases, create tables, add columns,
-// rename tables/columns, insert default_rows into empty tables.
+// rename tables/columns, insert default_rows into empty tables,
+// ensure_rows: insert seed rows whose primary key is absent
+// (never overwrites existing rows).
 // It NEVER issues DROP, DELETE, UPDATE or ALTER … DROP — there is no
 // code path that can remove anything.
 
@@ -149,6 +151,9 @@ async function syncTable(token, accountId, dbId, table, definitions, globalRepor
     validateIdentifier(col.name, "colonne");
     validateType(col.type);
   }
+  if (Array.isArray((table as any).primary_key)) {
+    for (const pk of (table as any).primary_key) validateIdentifier(pk, "colonne PK");
+  }
 
   const entry = { name: table.name, created: false, columns_added: [], columns_renamed: [], table_renamed: false, rows_inserted: 0, warnings: [] };
 
@@ -171,8 +176,13 @@ async function syncTable(token, accountId, dbId, table, definitions, globalRepor
 
   if (existing.length === 0) {
     const defs = columns.map(createColumnDef).join(", ");
-    await d1Query(token, accountId, dbId,
-      `CREATE TABLE IF NOT EXISTS ${q(table.name)} (${defs})`);
+    // PK composite : tables[].primary_key = ["a","b"] ajoute une contrainte
+    // PRIMARY KEY (a, b) — les colonnes ne portent alors pas PRIMARY KEY.
+    const pkCols = Array.isArray((table as any).primary_key) ? (table as any).primary_key : null;
+    const createSql = pkCols?.length
+      ? `CREATE TABLE IF NOT EXISTS ${q(table.name)} (${defs}, PRIMARY KEY (${pkCols.map((c) => q(c)).join(", ")}))`
+      : `CREATE TABLE IF NOT EXISTS ${q(table.name)} (${defs})`;
+    await d1Query(token, accountId, dbId, createSql);
     entry.created = true;
     globalReport.tables_created.push(table.name);
   } else {
@@ -219,6 +229,57 @@ async function syncTable(token, accountId, dbId, table, definitions, globalRepor
       }
       if (entry.rows_inserted) globalReport.rows_inserted.push(`${table.name}: ${entry.rows_inserted}`);
     }
+  }
+
+  // ensure_rows — lignes semences par PK : présentes → ignorées,
+  // absentes → insérées. Ne remplit que les colonnes déclarées dans la
+  // ligne (les autres prennent leur DEFAULT SQL ou NULL). Jamais
+  // d'UPDATE : une ligne existante n'est jamais écrasée.
+  const ensureRows = Array.isArray((table as any).ensure_rows) ? (table as any).ensure_rows : null;
+  if (ensureRows?.length) {
+    const pkCols = Array.isArray((table as any).primary_key)
+      ? (table as any).primary_key
+      : columns.filter((c: any) => c.primary_key).map((c: any) => c.name);
+    const schemaColNames = new Set(columns.map((c: any) => c.name));
+    const existingNames = new Set((await tableColumns(token, accountId, dbId, table.name)).map((r: any) => r.name));
+    for (const row of ensureRows) {
+      if (!row || typeof row !== "object" || Array.isArray(row)) {
+        entry.warnings.push("ensure_row ignorée (objet attendu)");
+        continue;
+      }
+      const fields = {};
+      for (const [k, v] of Object.entries(row)) {
+        if (schemaColNames.has(k)) fields[k] = v;
+      }
+      if (!Object.keys(fields).length) {
+        entry.warnings.push("ensure_row ignorée (aucune colonne connue)");
+        continue;
+      }
+      if (pkCols.length && pkCols.some((c) => fields[c] === undefined || fields[c] === null)) {
+        entry.warnings.push(`ensure_row ignorée (PK manquante: ${pkCols.join(",")})`);
+        continue;
+      }
+      // La PK existe déjà → on ne touche à rien.
+      if (pkCols.length) {
+        const where = pkCols.map((c) => `${q(c)} = ?`).join(" AND ");
+        const found = await d1Query(token, accountId, dbId,
+          `SELECT 1 AS x FROM ${q(table.name)} WHERE ${where} LIMIT 1`,
+          pkCols.map((c) => fields[c]));
+        if (found.length) continue;
+      }
+      const keys = Object.keys(fields).filter((k) => existingNames.has(k));
+      if (!keys.length) {
+        entry.warnings.push("ensure_row ignorée (colonnes absentes en base)");
+        continue;
+      }
+      const names = keys.map((k) => q(k)).join(", ");
+      const marks = keys.map(() => "?").join(", ");
+      await d1Query(token, accountId, dbId,
+        `INSERT OR IGNORE INTO ${q(table.name)} (${names}) VALUES (${marks})`,
+        keys.map((k) => fields[k]));
+      entry.rows_inserted += 1;
+    }
+    if (entry.rows_inserted) globalReport.rows_inserted.push(`${table.name}: ${entry.rows_inserted} (ensure_rows)`);
   }
 
   dbReport.tables.push(entry);
@@ -289,7 +350,7 @@ export async function verifyDatabases({ token, accountId, onlyDb, onlyTable }: a
 
   const remote = await listDatabases(token, accountId);
   const byName = new Map(remote.map((db) => [db.name, db]));
-  const report: any = { databases: [], missing_databases: [], missing_tables: [], missing_columns: [], extra_columns: [], errors: [] };
+  const report: any = { databases: [], missing_databases: [], missing_tables: [], missing_columns: [], extra_columns: [], missing_rows: [], errors: [] };
 
   for (const dbSpec of schema.databases || []) {
     if (onlyDb && dbSpec.name !== onlyDb) continue;
@@ -331,6 +392,29 @@ export async function verifyDatabases({ token, accountId, onlyDb, onlyTable }: a
             if (!schemaNames.has(name)) {
               tReport.extra_columns.push(name);
               report.extra_columns.push(`${dbSpec.name}.${table.name}.${name}`);
+            }
+          }
+
+          // ensure_rows : signale les lignes semences dont la PK est absente.
+          const ensureRows = Array.isArray((table as any).ensure_rows) ? (table as any).ensure_rows : null;
+          if (ensureRows?.length) {
+            const pkCols = Array.isArray((table as any).primary_key)
+              ? (table as any).primary_key
+              : columns.filter((c: any) => c.primary_key).map((c: any) => c.name);
+            for (const row of ensureRows) {
+              if (!row || typeof row !== "object" || Array.isArray(row)) continue;
+              if (!pkCols.length || pkCols.some((c) => row[c] === undefined || row[c] === null)) continue;
+              const where = pkCols.map((c) => `${q(c)} = ?`).join(" AND ");
+              const found = await d1Query(token, accountId, db.uuid,
+                `SELECT 1 AS x FROM ${q(table.name)} WHERE ${where} LIMIT 1`,
+                pkCols.map((c) => row[c]));
+              if (!found.length) {
+                const label = pkCols.map((c) => `${c}=${row[c]}`).join(",");
+                tReport.missing_rows = tReport.missing_rows || [];
+                tReport.missing_rows.push(label);
+                report.missing_rows = report.missing_rows || [];
+                report.missing_rows.push(`${dbSpec.name}.${table.name}(${label})`);
+              }
             }
           }
         } catch (error) {
