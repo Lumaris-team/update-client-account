@@ -1633,6 +1633,11 @@ export default {
               "type": "INTEGER",
               "nullable": true,
               "default": 0
+            },
+            {
+              "name": "exam_templates",
+              "type": "TEXT",
+              "nullable": true
             }
           ]
         },
