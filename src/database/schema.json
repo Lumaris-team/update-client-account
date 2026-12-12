@@ -9,7 +9,8 @@
     "columns[].renamed_from": "ancien nom — déclenche ALTER TABLE RENAME COLUMN si la colonne manque",
     "tables[].renamed_from": "ancien nom de table — déclenche ALTER TABLE RENAME TO",
     "tables[].default_rows": "liste de lignes (tableaux de valeurs dans l'ordre des colonnes), insérées uniquement si la table est vide",
-    "type": "vide = colonne sans type déclaré (affinité BLOB), comme dans le schéma d'origine"
+    "type": "vide = colonne sans type déclaré (affinité BLOB), comme dans le schéma d'origine",
+    "tables[].ensure_rows": "liste de lignes (objets {colonne: valeur}) insérées uniquement si leur clé primaire est absente — vérifié à chaque sync, jamais d'écrasement"
   },
   "definitions": {
     "email_columns": [
@@ -2166,89 +2167,9 @@
       "tables": [
         {
           "name": "customization",
-          "columns": [
-            {
-              "name": "user_id",
-              "type": "TEXT",
-              "nullable": false,
-              "primary_key": true
-            },
-            {
-              "name": "background_type",
-              "type": "TEXT",
-              "nullable": false,
-              "default": "gradient"
-            },
-            {
-              "name": "background_gradient_style",
-              "type": "TEXT",
-              "nullable": false,
-              "default": "linear"
-            },
-            {
-              "name": "background_gradient_orientation",
-              "type": "TEXT",
-              "nullable": false,
-              "default": "135deg"
-            },
-            {
-              "name": "background_color_1",
-              "type": "TEXT",
-              "nullable": false,
-              "default": "#0b3f91"
-            },
-            {
-              "name": "background_color_2",
-              "type": "TEXT",
-              "nullable": false,
-              "default": "#1c8cff"
-            },
-            {
-              "name": "background_color_3",
-              "type": "TEXT",
-              "nullable": false,
-              "default": "#8b5cf6"
-            },
-            {
-              "name": "background_solid_color",
-              "type": "TEXT",
-              "nullable": false,
-              "default": "#08100f"
-            },
-            {
-              "name": "background_font_family",
-              "type": "TEXT",
-              "nullable": false,
-              "default": "Inter, ui-sans-serif, system-ui, sans-serif"
-            },
-            {
-              "name": "background_font_weight",
-              "type": "TEXT",
-              "nullable": false,
-              "default": "500"
-            },
-            {
-              "name": "background_font_size",
-              "type": "INTEGER",
-              "nullable": false,
-              "default": 16
-            },
-            {
-              "name": "created_at",
-              "type": "TIMESTAMP",
-              "nullable": true,
-              "default_sql": "CURRENT_TIMESTAMP"
-            },
-            {
-              "name": "updated_at",
-              "type": "TIMESTAMP",
-              "nullable": true,
-              "default_sql": "CURRENT_TIMESTAMP"
-            }
-          ]
-        },
-        {
-          "name": "personalization",
+          "primary_key": [
+            "setting"
+          ],
           "columns": [
             {
               "name": "setting",
@@ -2258,12 +2179,12 @@
             {
               "name": "default_light",
               "type": "TEXT",
-              "nullable": false
+              "nullable": true
             },
             {
               "name": "default_dark",
               "type": "TEXT",
-              "nullable": false
+              "nullable": true
             },
             {
               "name": "preferences",
@@ -2278,34 +2199,129 @@
             {
               "name": "active",
               "type": "TEXT",
-              "nullable": false
+              "nullable": true
+            },
+            {
+              "name": "created_at",
+              "type": "TIMESTAMP",
+              "nullable": true,
+              "default_sql": "CURRENT_TIMESTAMP"
+            },
+            {
+              "name": "updated_at",
+              "type": "TIMESTAMP",
+              "nullable": true,
+              "default_sql": "CURRENT_TIMESTAMP"
             }
           ],
-          "default_rows": [
-            [
-              "color1",
-              "#FFF4F8",
-              "#1C1C20",
-              null,
-              null,
-              "#1C1C20"
-            ],
-            [
-              "color2",
-              "#7B3FE4",
-              "#2548D8",
-              null,
-              null,
-              "#2548D8"
-            ],
-            [
-              "color3",
-              "#FF8FCF",
-              "#FF8A1F",
-              null,
-              null,
-              "#FF8A1F"
-            ]
+          "ensure_rows": [
+            {
+              "setting": "theme_mode",
+              "default_light": "light",
+              "default_dark": "dark",
+              "active": "dark"
+            },
+            {
+              "setting": "background_type",
+              "default_light": "gradient",
+              "default_dark": "gradient",
+              "active": "gradient"
+            },
+            {
+              "setting": "gradient_style",
+              "default_light": "linear",
+              "default_dark": "linear",
+              "active": "linear"
+            },
+            {
+              "setting": "gradient_orientation",
+              "default_light": "135deg",
+              "default_dark": "135deg",
+              "active": "135deg"
+            },
+            {
+              "setting": "color1",
+              "default_light": "#FFF4F8",
+              "default_dark": "#1C1C20",
+              "active": "#1C1C20"
+            },
+            {
+              "setting": "color2",
+              "default_light": "#7B3FE4",
+              "default_dark": "#2548D8",
+              "active": "#2548D8"
+            },
+            {
+              "setting": "color3",
+              "default_light": "#FF8FCF",
+              "default_dark": "#FF8A1F",
+              "active": "#FF8A1F"
+            },
+            {
+              "setting": "solid_color",
+              "default_light": "#f8fafc",
+              "default_dark": "#08100f",
+              "active": "#08100f"
+            },
+            {
+              "setting": "font_family",
+              "default_light": "Inter, ui-sans-serif, system-ui, sans-serif",
+              "default_dark": "Inter, ui-sans-serif, system-ui, sans-serif",
+              "active": "Inter, ui-sans-serif, system-ui, sans-serif"
+            },
+            {
+              "setting": "font_weight",
+              "default_light": "500",
+              "default_dark": "500",
+              "active": "500"
+            },
+            {
+              "setting": "font_size",
+              "default_light": "16",
+              "default_dark": "16",
+              "active": "16"
+            }
+          ]
+        },
+        {
+          "name": "workspace_prefs",
+          "primary_key": [
+            "user_id",
+            "setting"
+          ],
+          "columns": [
+            {
+              "name": "user_id",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "setting",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "default_value",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "value",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "active",
+              "type": "TEXT",
+              "nullable": false,
+              "default": "1"
+            },
+            {
+              "name": "updated_at",
+              "type": "TIMESTAMP",
+              "nullable": true,
+              "default_sql": "CURRENT_TIMESTAMP"
+            }
           ]
         },
         {
