@@ -545,6 +545,11 @@ export default {
               "nullable": true
             },
             {
+              "name": "slot",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
               "name": "validated",
               "type": "INTEGER",
               "nullable": true
@@ -706,6 +711,11 @@ export default {
             },
             {
               "name": "daypart",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "slot",
               "type": "TEXT",
               "nullable": true
             },
@@ -896,6 +906,11 @@ export default {
             },
             {
               "name": "daypart",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "slot",
               "type": "TEXT",
               "nullable": true
             },
@@ -1100,6 +1115,11 @@ export default {
               "nullable": true
             },
             {
+              "name": "slot",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
               "name": "validated",
               "type": "INTEGER",
               "nullable": true
@@ -1246,6 +1266,11 @@ export default {
             },
             {
               "name": "daypart",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "slot",
               "type": "TEXT",
               "nullable": true
             },
@@ -1451,6 +1476,11 @@ export default {
             },
             {
               "name": "daypart",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "slot",
               "type": "TEXT",
               "nullable": true
             },
