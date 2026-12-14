@@ -9,8 +9,8 @@
     "columns[].renamed_from": "ancien nom — déclenche ALTER TABLE RENAME COLUMN si la colonne manque",
     "tables[].renamed_from": "ancien nom de table — déclenche ALTER TABLE RENAME TO",
     "tables[].default_rows": "liste de lignes (tableaux de valeurs dans l'ordre des colonnes), insérées uniquement si la table est vide",
-    "type": "vide = colonne sans type déclaré (affinité BLOB), comme dans le schéma d'origine",
-    "tables[].ensure_rows": "liste de lignes (objets {colonne: valeur}) insérées uniquement si leur clé primaire est absente — vérifié à chaque sync, jamais d'écrasement"
+    "tables[].ensure_rows": "liste de lignes (objets {colonne: valeur}) insérées uniquement si leur clé primaire est absente — vérifié à chaque sync, jamais d'écrasement",
+    "type": "vide = colonne sans type déclaré (affinité BLOB), comme dans le schéma d'origine"
   },
   "definitions": {
     "email_columns": [
@@ -540,6 +540,21 @@
               "nullable": true
             },
             {
+              "name": "daypart",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "slot",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "validated",
+              "type": "INTEGER",
+              "nullable": true
+            },
+            {
               "name": "frequency",
               "type": "TEXT",
               "nullable": true
@@ -691,6 +706,21 @@
             },
             {
               "name": "after_class",
+              "type": "INTEGER",
+              "nullable": true
+            },
+            {
+              "name": "daypart",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "slot",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "validated",
               "type": "INTEGER",
               "nullable": true
             },
@@ -871,6 +901,21 @@
             },
             {
               "name": "after_class",
+              "type": "INTEGER",
+              "nullable": true
+            },
+            {
+              "name": "daypart",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "slot",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "validated",
               "type": "INTEGER",
               "nullable": true
             },
@@ -1065,6 +1110,21 @@
               "nullable": true
             },
             {
+              "name": "daypart",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "slot",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "validated",
+              "type": "INTEGER",
+              "nullable": true
+            },
+            {
               "name": "next_date",
               "type": "TEXT",
               "nullable": true
@@ -1205,6 +1265,21 @@
               "nullable": true
             },
             {
+              "name": "daypart",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "slot",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "validated",
+              "type": "INTEGER",
+              "nullable": true
+            },
+            {
               "name": "frequency",
               "type": "TEXT",
               "nullable": true
@@ -1221,6 +1296,11 @@
             },
             {
               "name": "done_dates",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "trashed_at",
               "type": "TEXT",
               "nullable": true
             }
@@ -1395,6 +1475,21 @@
               "nullable": true
             },
             {
+              "name": "daypart",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "slot",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "validated",
+              "type": "INTEGER",
+              "nullable": true
+            },
+            {
               "name": "frequency",
               "type": "TEXT",
               "nullable": true
@@ -1411,6 +1506,11 @@
             },
             {
               "name": "done_dates",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "trashed_at",
               "type": "TEXT",
               "nullable": true
             }
@@ -1800,6 +1900,204 @@
             },
             {
               "name": "updated_at",
+              "type": "TEXT",
+              "nullable": true
+            }
+          ]
+        },
+        {
+          "name": "trash_chapters",
+          "columns": [
+            {
+              "name": "lesson_id",
+              "type": "INT",
+              "nullable": false
+            },
+            {
+              "name": "lesson_name",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "lesson_description",
+              "type": "",
+              "nullable": true
+            },
+            {
+              "name": "parents_lessons_id",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "childs_lessons_id",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "subject_id",
+              "type": "INT",
+              "nullable": false
+            },
+            {
+              "name": "ai_comments",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "comments",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "tests_date",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "body",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "raw_lessons",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "raw_recorded_lessons",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "flashcards",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "tests",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "tests_results",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "linked_files",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "linked_quizlets",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "linked_websites",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "is_method",
+              "type": "BOOLEAN",
+              "nullable": false
+            },
+            {
+              "name": "is_yearly",
+              "type": "BOOLEAN",
+              "nullable": false
+            },
+            {
+              "name": "methods",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "session_date",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "awaiting_evaluation",
+              "type": "INTEGER",
+              "nullable": true,
+              "default": 0
+            },
+            {
+              "name": "review_plan",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "teacher_notes",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "attachements_id",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "mastery",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "gaps",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "diagram",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "mind_card",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "error_log",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "definitions",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "key_concepts",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "translations",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "lesson_scope",
+              "type": "TEXT",
+              "nullable": true,
+              "default": "'chapter'"
+            },
+            {
+              "name": "evaluations",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "is_book",
+              "type": "INTEGER",
+              "nullable": true,
+              "default": 0
+            },
+            {
+              "name": "trashed_at",
               "type": "TEXT",
               "nullable": true
             }
