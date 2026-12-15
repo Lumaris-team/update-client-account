@@ -2170,57 +2170,6 @@
           ]
         },
         {
-          "name": "ed_planning",
-          "renamed_from": "planning",
-          "columns": [
-            {
-              "name": "subject_id",
-              "type": "INT",
-              "nullable": false
-            },
-            {
-              "name": "subject_code",
-              "type": "TEXT",
-              "nullable": true
-            },
-            {
-              "name": "subject_name",
-              "type": "TEXT",
-              "nullable": false
-            },
-            {
-              "name": "name",
-              "type": "TEXT",
-              "nullable": false
-            },
-            {
-              "name": "start_date",
-              "type": "DATETIME",
-              "nullable": false
-            },
-            {
-              "name": "end_date",
-              "type": "DATETIME",
-              "nullable": false
-            },
-            {
-              "name": "is_canceled",
-              "type": "BOOLEAN",
-              "nullable": false
-            },
-            {
-              "name": "is_modified",
-              "type": "BOOLEAN",
-              "nullable": false
-            },
-            {
-              "name": "room",
-              "type": "TEXT",
-              "nullable": false
-            }
-          ]
-        },
-        {
           "name": "ed_marks",
           "columns": [
             {
