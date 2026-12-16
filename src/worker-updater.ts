@@ -299,6 +299,17 @@ export function workerMetadata(target: any, wrangler: any, assetToken?: any, set
       ...(binding.environment ? { environment: binding.environment } : {}),
     });
   }
+  for (const binding of wrangler.durable_objects?.bindings || []) {
+    if (!binding.name || !binding.class_name) {
+      throw new Error("Every Durable Object binding needs name and class_name");
+    }
+    bindings.push({
+      name: binding.name,
+      type: "durable_object_namespace",
+      class_name: binding.class_name,
+      ...(binding.script_name ? { script_name: binding.script_name } : {}),
+    });
+  }
   if (wrangler.ai?.binding) bindings.push({ name: wrangler.ai.binding, type: "ai" });
   if (assetToken) bindings.push({ name: "ASSETS", type: "assets" });
   const configuredNames = new Set(bindings.map(({ name }) => name));
@@ -315,6 +326,11 @@ export function workerMetadata(target: any, wrangler: any, assetToken?: any, set
   };
   if (wrangler.compatibility_flags) metadata.compatibility_flags = wrangler.compatibility_flags;
   if (wrangler.observability) metadata.observability = wrangler.observability;
+  // Durable Object class migrations (new_sqlite_classes, renamed_classes…)
+  // are declared in the upload metadata — the API applies pending tags.
+  if (Array.isArray(wrangler.migrations) && wrangler.migrations.length) {
+    metadata.migrations = wrangler.migrations;
+  }
   if (assetToken) {
     metadata.assets = {
       jwt: assetToken,
