@@ -63,6 +63,7 @@ le `wrangler.jsonc` du consommateur, ex. :
 | `ed-client-worker` | API ÉcoleDirecte interne (login, QCM 2FA, notes, devoirs, emploi du temps) | `ED_CLIENT` |
 | `mega-client-worker` | Stockage MEGA interne (fichiers, état applicatif, stats) — aucun fichier utilisateur n'est chargé en mémoire, les téléchargements renvoient des URLs publiques MEGA | `MEGA_CLIENT` |
 | `crons-client-worker` | Worker cron interne : détection des devoirs ÉcoleDirecte (new/modifié/supprimé), purge D1 des tâches > 7 jours, déclenchement quotidien de l'updater à 02:00 | `ED_CLIENT`, `UPDATER`, `TIMETABLE`, `SCHOOL_DATA` |
+| `lumaquiz-client-worker` | Quiz en direct LumaQuiz (Durable Object par code, WebSocket) — rejoint via `main-website` et lit les quiz via `MAIN_CLIENT` | `MAIN_CLIENT` |
 
 Pour déployer ces workers internes, ajouter leurs dépôts à `CONFIGURATION` :
 
@@ -72,7 +73,8 @@ Pour déployer ces workers internes, ajouter leurs dépôts à `CONFIGURATION` :
   "mega-client-worker": "https://github.com/organisation/mega-client_worker",
   "authentication-client-worker": "https://github.com/organisation/authentication-client-worker",
   "crons-client-worker": "https://github.com/organisation/crons-client-worker",
-  "main-client-worker": "https://github.com/organisation/main-client-worker"
+  "main-client-worker": "https://github.com/organisation/main-client-worker",
+  "lumaquiz-client-worker": "https://github.com/organisation/lumaquiz-client-worker"
 }
 ```
 
