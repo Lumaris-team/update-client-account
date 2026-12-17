@@ -180,6 +180,40 @@ test("inherits existing bindings during a replacement upload", () => {
   ]);
 });
 
+test("serializes Durable Object migrations in the upload API shape", () => {
+  const wrangler = {
+    migrations: [
+      { tag: "v1", new_sqlite_classes: ["Room"] },
+      { tag: "v2", renamed_classes: [{ from: "Old", to: "Room" }] },
+    ],
+  };
+  // New worker: all steps, no old_tag.
+  assert.deepEqual(
+    workerMetadata({ mainModule: "src/index.js" }, wrangler, undefined, undefined, null).migrations,
+    {
+      new_tag: "v2",
+      steps: [
+        { new_sqlite_classes: ["Room"] },
+        { renamed_classes: [{ from: "Old", to: "Room" }] },
+      ],
+    }
+  );
+  // Deployed at v1: only the pending v2 step, with old_tag.
+  assert.deepEqual(
+    workerMetadata({ mainModule: "src/index.js" }, wrangler, undefined, undefined, "v1").migrations,
+    {
+      old_tag: "v1",
+      new_tag: "v2",
+      steps: [{ renamed_classes: [{ from: "Old", to: "Room" }] }],
+    }
+  );
+  // Already at the latest tag: nothing to send.
+  assert.equal(
+    workerMetadata({ mainModule: "src/index.js" }, wrangler, undefined, undefined, "v2").migrations,
+    undefined
+  );
+});
+
 test("rejects malformed configuration and non-GitHub URLs", () => {
   assert.throws(() => parseConfiguration("[]"), /JSON object/);
   assert.throws(() => parseRepositoryUrl("https://gitlab.com/acme/worker"), /Unsupported/);
