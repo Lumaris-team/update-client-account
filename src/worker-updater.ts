@@ -159,7 +159,7 @@ function tomlValue(value) {
 }
 
 export function parseWranglerToml(source): any {
-  const config = { vars: {}, kv_namespaces: [], d1_databases: [], workflows: [] };
+  const config: any = { vars: {}, kv_namespaces: [], d1_databases: [], workflows: [] };
   let section = "";
   let current = null;
   for (const rawLine of source.split(/\r?\n/)) {
@@ -173,6 +173,10 @@ export function parseWranglerToml(source): any {
       if (arrayTable && section === "kv_namespaces") config.kv_namespaces.push(current);
       if (arrayTable && section === "d1_databases") config.d1_databases.push(current);
       if (arrayTable && section === "workflows") config.workflows.push(current);
+      if (arrayTable && section === "migrations") {
+        config.migrations = config.migrations || [];
+        config.migrations.push(current);
+      }
       continue;
     }
     const separator = line.indexOf("=");
@@ -240,7 +244,28 @@ export function existingJwtSecret(settings) {
     : null;
 }
 
-export function workerMetadata(target: any, wrangler: any, assetToken?: any, settings?: any) {
+// Mirrors wrangler's getMigrationsToUpload: compares the configured migration
+// tags against the tag of the currently deployed script and only sends the
+// steps that have not been applied yet.
+function migrationsPayload(migrations, deployedTag) {
+  if (!Array.isArray(migrations) || !migrations.length) return undefined;
+  const newTag = migrations[migrations.length - 1].tag;
+  let start = 0;
+  let oldTag;
+  if (deployedTag) {
+    const index = migrations.findIndex((migration) => migration.tag === deployedTag);
+    if (index === migrations.length - 1) return undefined;
+    if (index !== -1) start = index + 1;
+    oldTag = deployedTag;
+  }
+  return {
+    ...(oldTag ? { old_tag: oldTag } : {}),
+    new_tag: newTag,
+    steps: migrations.slice(start).map(({ tag: _tag, ...step }) => step),
+  };
+}
+
+export function workerMetadata(target: any, wrangler: any, assetToken?: any, settings?: any, deployedMigrationTag?: any) {
   const bindings = [];
   for (const [name, text] of Object.entries(wrangler.vars || {})) {
     bindings.push({ name, type: "plain_text", text: String(text) });
@@ -326,11 +351,11 @@ export function workerMetadata(target: any, wrangler: any, assetToken?: any, set
   };
   if (wrangler.compatibility_flags) metadata.compatibility_flags = wrangler.compatibility_flags;
   if (wrangler.observability) metadata.observability = wrangler.observability;
-  // Durable Object class migrations (new_sqlite_classes, renamed_classes…)
-  // are declared in the upload metadata — the API applies pending tags.
-  if (Array.isArray(wrangler.migrations) && wrangler.migrations.length) {
-    metadata.migrations = wrangler.migrations;
-  }
+  // Durable Object class migrations (new_sqlite_classes, renamed_classes…).
+  // The upload API expects an ActorMigrations object — {old_tag?, new_tag,
+  // steps[]} — not the wrangler.toml array; only pending steps are sent.
+  const migrations = migrationsPayload(wrangler.migrations, deployedMigrationTag);
+  if (migrations) metadata.migrations = migrations;
   if (assetToken) {
     metadata.assets = {
       jwt: assetToken,
@@ -348,6 +373,22 @@ async function requestJson(url, options = {}, fetchImpl = fetch): Promise<any> {
     throw new Error(`Request failed (${response.status}): ${body.slice(0, 300)}`);
   }
   return response.json();
+}
+
+// Same source wrangler uses to detect already-applied Durable Object
+// migrations: the default environment's script migration_tag.
+async function readMigrationTag(target, token, fetchImpl) {
+  try {
+    const response = await fetchImpl(
+      `${CLOUDFLARE_API}/accounts/${target.accountId}/workers/services/${encodeURIComponent(target.worker)}`,
+      { headers: cloudflareHeaders(token) }
+    );
+    if (!response.ok) return null;
+    const body: any = await response.json();
+    return body?.result?.default_environment?.script?.migration_tag || null;
+  } catch {
+    return null;
+  }
 }
 
 async function readLatestVersion(target, token, fetchImpl) {
@@ -845,7 +886,10 @@ export async function updateWorker(
   const assetToken = await uploadAssets(target, assets, token, fetchImpl);
   
   // Deploy the worker via Cloudflare API (replaces npx wrangler deploy)
-  const metadata = workerMetadata(target, repository.wrangler, assetToken, previousSettings);
+  const deployedMigrationTag = Array.isArray(repository.wrangler.migrations) && repository.wrangler.migrations.length
+    ? await readMigrationTag(target, token, fetchImpl)
+    : undefined;
+  const metadata = workerMetadata(target, repository.wrangler, assetToken, previousSettings, deployedMigrationTag);
   
   // Collect all modules needed for deployment
   const modules = [...repository.contents.entries()]
