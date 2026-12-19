@@ -13,6 +13,8 @@
 //   GET    /credentials                    → status of every managed secret
 //   PUT    /credentials/<worker>/<secret>  → body { "value": "…" } sets it
 //   DELETE /credentials/<worker>/<secret>  → clears it
+//   PUT    /credentials/store/<secret>     → body { "value": "…" } updates a
+//                                            whitelisted Secrets Store secret
 //
 // The worker/secret pair is whitelisted: this endpoint is reachable on the
 // public workers.dev URL, so it must never write arbitrary secrets.
@@ -24,6 +26,11 @@ const MANAGED = {
   "ed-client-worker": ["ED_USERNAME", "ED_PASSWORD"],
   "ai-client-worker": ["GEMINI_API_TOKEN", "GROQ_API_TOKEN"],
 };
+
+// Secrets Store secrets (bindings `secrets_store_secrets`), read live by the
+// worker on each call — updating them needs no redeploy.
+const STORE_ID = "fc9ae3a7d41143acb136cca284e0c748";
+const STORE_MANAGED = ["MAIN_PASSWORD"];
 
 const IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
@@ -93,6 +100,27 @@ export async function deleteCredential({ accountId, token, worker, name, fetchIm
   return { worker, name, set: false };
 }
 
+export async function setStoreSecret({ accountId, token, name, value, fetchImpl = fetch }: any) {
+  if (!STORE_MANAGED.includes(name)) {
+    throw Object.assign(new Error(`Secrets Store secret '${name}' is not managed`), { status: 400 });
+  }
+  if (typeof value !== "string" || !value.length) {
+    throw Object.assign(new Error("A non-empty string 'value' is required"), { status: 400 });
+  }
+  const base = `${CLOUDFLARE_API}/accounts/${accountId}/secrets_store/stores/${STORE_ID}/secrets`;
+  const list: any = await cfFetch(base, { headers: headers(token) }, fetchImpl);
+  const existing = (Array.isArray(list) ? list : []).find((s: any) => s.name === name);
+  if (!existing?.id) {
+    throw Object.assign(new Error(`Secret '${name}' not found in the Secrets Store`), { status: 404 });
+  }
+  await cfFetch(`${base}/${encodeURIComponent(existing.id)}`, {
+    method: "PATCH",
+    headers: headers(token, true),
+    body: JSON.stringify({ value }),
+  }, fetchImpl);
+  return { store: true, name, set: true };
+}
+
 // Route helper for index.ts — returns a Response or null when the path is
 // not a credentials route.
 export async function handleCredentialsRoute(url, method, request, env, fetchImpl = fetch) {
@@ -114,6 +142,12 @@ export async function handleCredentialsRoute(url, method, request, env, fetchImp
     // GET /credentials
     if (seg.length === 1 && method === "GET") {
       return json(await credentialsStatus({ ...cfEnv, fetchImpl }));
+    }
+    // PUT /credentials/store/<secret>
+    if (seg.length === 3 && seg[1] === "store" && IDENT.test(seg[2])) {
+      if (method !== "PUT" && method !== "POST") return json({ error: "Method not allowed" }, 405);
+      const body: any = await request.json().catch(() => ({}));
+      return json(await setStoreSecret({ ...cfEnv, name: seg[2], value: body?.value, fetchImpl }));
     }
     // PUT|DELETE /credentials/<worker>/<secret>
     if (seg.length === 3 && IDENT.test(seg[1]) && IDENT.test(seg[2])) {
