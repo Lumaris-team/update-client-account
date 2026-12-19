@@ -2605,6 +2605,30 @@
               "nullable": false
             }
           ]
+        },
+        {
+          "name": "account_profile",
+          "primary_key": ["user_id"],
+          "columns": [
+            {"name": "user_id", "type": "TEXT", "nullable": false},
+            {"name": "first_name", "type": "TEXT", "nullable": true},
+            {"name": "last_name", "type": "TEXT", "nullable": true},
+            {"name": "updated_at", "type": "TIMESTAMP", "nullable": true, "default_sql": "CURRENT_TIMESTAMP"}
+          ]
+        },
+        {
+          "name": "account_notifications",
+          "primary_key": ["id"],
+          "columns": [
+            {"name": "id", "type": "TEXT", "nullable": false},
+            {"name": "user_id", "type": "TEXT", "nullable": false},
+            {"name": "kind", "type": "TEXT", "nullable": false},
+            {"name": "title", "type": "TEXT", "nullable": false},
+            {"name": "body", "type": "TEXT", "nullable": true},
+            {"name": "link", "type": "TEXT", "nullable": true},
+            {"name": "read_at", "type": "TIMESTAMP", "nullable": true},
+            {"name": "created_at", "type": "TIMESTAMP", "nullable": true, "default_sql": "CURRENT_TIMESTAMP"}
+          ]
         }
       ]
     },
