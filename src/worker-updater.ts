@@ -339,6 +339,9 @@ export function workerMetadata(target: any, wrangler: any, assetToken?: any, set
   if (assetToken) bindings.push({ name: "ASSETS", type: "assets" });
   const configuredNames = new Set(bindings.map(({ name }) => name));
   for (const binding of existingBindings(settings)) {
+    // The historical directory password was a public configuration value.
+    // Only keep the operator-provisioned secret during upgrades.
+    if (binding?.name === "LUMAQUIZ_DIRECTORY_KEY" && binding.type === "plain_text") continue;
     if (binding?.name && !configuredNames.has(binding.name)) {
       bindings.push({ name: binding.name, type: "inherit" });
     }

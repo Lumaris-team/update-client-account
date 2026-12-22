@@ -35,7 +35,8 @@ export async function syncSubjects({ token, accountId, edFetch, apply = true }: 
   if (!edResponse.ok || edBody?.ok === false || edBody?.error) {
     return { ok: false, error: edBody?.error || `ED /subjects failed (${edResponse.status})` };
   }
-  const edSubjects = Array.isArray(edBody.subjects) ? edBody.subjects : [];
+  if (!Array.isArray(edBody?.subjects)) return { ok: false, error: "Invalid ED subject list" };
+  const edSubjects = edBody.subjects;
 
   // 2) Locate the subjects_data database.
   const databases = await listDatabases(token, accountId);
@@ -77,11 +78,18 @@ export async function syncSubjects({ token, accountId, edFetch, apply = true }: 
   };
 
   const claimed = new Set();
+  const seen = new Set<string>();
   for (const ed of edSubjects) {
+    if (!ed || typeof ed !== "object") continue;
     const edName = String(ed.name ?? "").trim();
     if (!edName) continue;
     const edId = ed.id ?? null;
     const edCode = ed.code ?? null;
+    // The same subject can appear in more than one period. Pair it once,
+    // before allocating an id for a supposedly unmatched entry.
+    const identity = !isEmpty(edId) ? "id:" + edId : !isEmpty(edCode) ? "code:" + edCode : "name:" + normName(edName);
+    if (seen.has(identity)) continue;
+    seen.add(identity);
 
     let row = null;
     if (!isEmpty(edId) && byEdId.has(String(edId))) row = byEdId.get(String(edId));

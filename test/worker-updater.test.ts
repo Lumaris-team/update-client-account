@@ -180,6 +180,16 @@ test("inherits existing bindings during a replacement upload", () => {
   ]);
 });
 
+test("keeps the LumaQuiz secret but drops the obsolete plain variable", () => {
+  const name = "LUMAQUIZ_DIRECTORY_KEY";
+  const bindings = (type: string) => workerMetadata(
+    { mainModule: "src/index.js" }, {}, undefined,
+    { result: { bindings: [{ name, type }] } }
+  ).bindings;
+  assert.deepEqual(bindings("plain_text"), []);
+  assert.deepEqual(bindings("secret_text"), [{ name, type: "inherit" }]);
+});
+
 test("serializes Durable Object migrations in the upload API shape", () => {
   const wrangler = {
     migrations: [
