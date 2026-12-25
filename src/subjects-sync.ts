@@ -1,4 +1,4 @@
-import { listDatabases, d1Query } from "./database-updater.js";
+import { listDatabases, d1Query } from "./database-updater.ts";
 
 // Reconciles the local `subjects` table (subjects_data D1) with the matières
 // exposed by ÉcoleDirecte through the ed-client-worker `/subjects` route.

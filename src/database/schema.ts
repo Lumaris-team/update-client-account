@@ -1648,6 +1648,12 @@ export default {
               "default": 0
             },
             {
+              "name": "graphs",
+              "type": "TEXT",
+              "nullable": false,
+              "default": "[]"
+            },
+            {
               "name": "has_calculator",
               "type": "INTEGER",
               "nullable": true,

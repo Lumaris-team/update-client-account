@@ -1,4 +1,4 @@
-import schema from "./database/schema.js";
+import schema from "./database/schema.ts";
 
 // Additive-only D1 reconciler driven by src/database/schema.json.
 // Capabilities: create databases, create tables, add columns,

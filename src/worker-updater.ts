@@ -235,15 +235,6 @@ function existingBindings(settings) {
   return Array.isArray(bindings) ? bindings : [];
 }
 
-export function existingJwtSecret(settings) {
-  const binding = existingBindings(settings).find(
-    (item) => item?.name === "JWT_SECRET_KEY" && item.type === "plain_text"
-  );
-  return typeof binding?.text === "string" && binding.text.length > 0
-    ? binding.text
-    : null;
-}
-
 // Mirrors wrangler's getMigrationsToUpload: compares the configured migration
 // tags against the tag of the currently deployed script and only sends the
 // steps that have not been applied yet.
@@ -268,7 +259,8 @@ function migrationsPayload(migrations, deployedTag) {
 export function workerMetadata(target: any, wrangler: any, assetToken?: any, settings?: any, deployedMigrationTag?: any) {
   const bindings = [];
   for (const [name, text] of Object.entries(wrangler.vars || {})) {
-    bindings.push({ name, type: "plain_text", text: String(text) });
+    const value = name === "CLOUDFLARE_ACCOUNT_ID" && target.accountId ? target.accountId : text;
+    bindings.push({ name, type: "plain_text", text: String(value) });
   }
   for (const binding of wrangler.kv_namespaces || []) {
     if (!binding.binding || !binding.id) throw new Error("Every KV binding needs binding and id");
@@ -299,7 +291,9 @@ export function workerMetadata(target: any, wrangler: any, assetToken?: any, set
     if (!binding.name || typeof binding.text !== "string") {
       throw new Error("Every secret text binding needs name and text");
     }
-    if (binding.text === "") continue;
+    // Older AI manifests requested a copy of the account management token.
+    // Never distribute a deployment credential to a target script.
+    if (binding.text === "" || binding.text.includes("__UPDATER_TOKEN__")) continue;
     bindings.push({ type: "secret_text", name: binding.name, text: binding.text });
   }
   for (const binding of wrangler.secrets_store_secrets || []) {
@@ -339,8 +333,10 @@ export function workerMetadata(target: any, wrangler: any, assetToken?: any, set
   if (assetToken) bindings.push({ name: "ASSETS", type: "assets" });
   const configuredNames = new Set(bindings.map(({ name }) => name));
   for (const binding of existingBindings(settings)) {
-    // The historical directory password was a public configuration value.
-    // Only keep the operator-provisioned secret during upgrades.
+    if (target.worker === "ai-client-worker" && binding?.name === "CLOUDFLARE_API_TOKEN") continue;
+    if (binding?.name === "AI_CF_API_TOKEN" && binding.type !== "secret_text") continue;
+    if (binding?.name === "JWT_SECRET_KEY" &&
+        (target.worker !== "authentication-client-worker" || binding.type !== "secret_text")) continue;
     if (binding?.name === "LUMAQUIZ_DIRECTORY_KEY" && binding.type === "plain_text") continue;
     if (binding?.name && !configuredNames.has(binding.name)) {
       bindings.push({ name: binding.name, type: "inherit" });
@@ -362,7 +358,10 @@ export function workerMetadata(target: any, wrangler: any, assetToken?: any, set
   if (assetToken) {
     metadata.assets = {
       jwt: assetToken,
-      ...(wrangler.assets?.html_handling ? { config: { html_handling: wrangler.assets.html_handling } } : {}),
+      config: {
+        html_handling: wrangler.assets?.html_handling,
+        run_worker_first: wrangler.assets?.run_worker_first,
+      },
     };
   }
 
@@ -557,7 +556,7 @@ async function resolveSecretStoreBindings(wrangler, target, token, fetchImpl) {
   } else {
     store = stores.find((item) => bindings.some((binding) =>
       binding.store_id === item.id || binding.store_id === item.name
-    )) || stores[0];
+    ));
   }
   if (!store?.id) throw new Error("Could not resolve the Secrets Store ID");
 
@@ -583,7 +582,7 @@ async function resolveSecretStoreBindings(wrangler, target, token, fetchImpl) {
   };
 }
 
-async function resolveD1Bindings(wrangler, target, token, fetchImpl) {
+export async function resolveD1Bindings(wrangler, target, token, fetchImpl) {
   const bindings = wrangler.d1_databases || [];
   if (!bindings.length) return wrangler;
   const response = await requestJson(
@@ -595,7 +594,12 @@ async function resolveD1Bindings(wrangler, target, token, fetchImpl) {
   const resolved = [];
   for (const binding of bindings) {
     if (binding.database_id && !binding.database_id.startsWith("__D1_ID_")) {
-      resolved.push(binding);
+      // A repository can carry an id from a different installation. Never
+      // bind another database or silently replace a missing production DB.
+      const local = databases.find(item => binding.database_name
+        ? item.name === binding.database_name : item.uuid === binding.database_id);
+      if (!local?.uuid) throw new Error("Missing account database for " + binding.binding);
+      resolved.push({...binding,database_id:local.uuid});
       continue;
     }
     if (!binding.database_name) {
@@ -639,7 +643,7 @@ async function ensureAiGateways(wrangler, target, token, fetchImpl) {
     const list = await requestJson(base, { headers }, fetchImpl);
     existing = new Set((list.result || []).map((gateway) => gateway.id || gateway.name));
   } catch (error) {
-    console.warn(`[UPDATE-CLIENT] cannot list AI gateways for ${target.name}: ${error.message}`);
+    console.warn(`[UPDATE-CLIENT] cannot list AI gateways for ${target.name}`);
   }
   for (const entry of gateways) {
     const id = typeof entry === "string" ? entry : entry?.id;
@@ -666,22 +670,6 @@ async function ensureAiGateways(wrangler, target, token, fetchImpl) {
     existing.add(id);
   }
   return wrangler;
-}
-
-// Replaces __UPDATER_TOKEN__ placeholders in secret_texts with the deploy token
-// so repos can declare secrets that only the updater knows.
-function resolveSecretPlaceholders(wrangler, token) {
-  const secrets = wrangler.secret_texts || [];
-  if (!secrets.some((s) => typeof s?.text === "string" && s.text.includes("__UPDATER_TOKEN__"))) {
-    return wrangler;
-  }
-  return {
-    ...wrangler,
-    secret_texts: secrets.map((s) => ({
-      ...s,
-      text: typeof s?.text === "string" ? s.text.replaceAll("__UPDATER_TOKEN__", token) : s?.text,
-    })),
-  };
 }
 
 function base64(bytes) {
@@ -711,11 +699,11 @@ async function workerExists(target, token, fetchImpl) {
 // subdomain state Cloudflare defaults to — ed/mega must stay unreachable.
 async function syncWorkerSubdomain(target, wrangler, token, fetchImpl) {
   const enabled = wrangler.workers_dev !== false;
-  const endpoint = `${CLOUDFLARE_API}/accounts/${target.accountId}/workers/scripts/${encodeURIComponent(target.name)}/subdomain`;
+  const endpoint = `${CLOUDFLARE_API}/accounts/${target.accountId}/workers/scripts/${encodeURIComponent(target.worker)}/subdomain`;
   const response = await fetchImpl(endpoint, {
     method: "POST",
     headers: { ...cloudflareHeaders(token), "Content-Type": "application/json" },
-    body: JSON.stringify({ enabled }),
+    body: JSON.stringify({ enabled, previews_enabled: enabled && wrangler.preview_urls === true }),
   });
   if (!response.ok) {
     const body = await response.text();
@@ -776,7 +764,7 @@ async function uploadAssets(target, assets, token, fetchImpl) {
  * Deploy a Cloudflare Worker using the Cloudflare API.
  * Uses multipart/form-data with metadata and all module file parts.
  */
-async function deployWorkerViaApi(accountId, token, workerName, modules, metadata) {
+async function deployWorkerViaApi(accountId, token, workerName, modules, metadata, fetchImpl) {
   const scriptUrl = `${CLOUDFLARE_API}/accounts/${accountId}/workers/scripts/${encodeURIComponent(workerName)}`;
   
   // Create multipart form data
@@ -799,7 +787,7 @@ async function deployWorkerViaApi(accountId, token, workerName, modules, metadat
     formData.append(module.name, moduleBlob, module.name);
   }
   
-  const response = await fetch(scriptUrl, {
+  const response = await fetchImpl(scriptUrl, {
     method: "PUT",
     headers: {
       ...cloudflareHeaders(token),
@@ -821,41 +809,9 @@ async function deployWorkerViaApi(accountId, token, workerName, modules, metadat
   };
 }
 
-// Workers that share the deployment-generated JWT signing secret.
-const JWT_AUTH_WORKERS = new Set(["authentication-client-worker", "main-client-worker"]);
-
-function injectJwtSecret(wrangler, jwtSecret) {
-  return {
-    ...wrangler,
-    vars: {
-      ...(wrangler.vars || {}),
-      JWT_SECRET_KEY: jwtSecret,
-    },
-  };
-}
-
-// Last-resort lookup before minting a fresh JWT secret: reuse the secret
-// deployed on the sibling JWT worker so a single-worker redeploy (or one that
-// lost its own binding) cannot silently desynchronize the pair.
-async function siblingJwtSecret(target, token, fetchImpl) {
-  for (const sibling of JWT_AUTH_WORKERS) {
-    if (sibling === target.name) continue;
-    try {
-      const latest = await readLatestVersion(
-        { name: sibling, worker: sibling, accountId: target.accountId },
-        token,
-        fetchImpl
-      );
-      const existing = existingJwtSecret(latest);
-      if (existing) return existing;
-    } catch { /* sibling may not exist or be unreachable */ }
-  }
-  return null;
-}
-
 export async function updateWorker(
   target: any,
-  { token, githubToken, accountId, jwtSecret, jwtSecretState, fetchImpl = fetch }: any = {}
+  { token, githubToken, accountId, fetchImpl = fetch }: any = {}
 ) {
   if (!token) throw new Error("CLOUDFLARE_ACCOUNT_TOKEN is not configured");
   target = { ...target, accountId: target.accountId || accountId };
@@ -872,16 +828,14 @@ export async function updateWorker(
   repository.wrangler = await resolveD1Bindings(repository.wrangler, target, token, fetchImpl);
   repository.wrangler = await resolveSecretStoreBindings(repository.wrangler, target, token, fetchImpl);
   repository.wrangler = await ensureAiGateways(repository.wrangler, target, token, fetchImpl);
-  repository.wrangler = resolveSecretPlaceholders(repository.wrangler, token);
-  if (JWT_AUTH_WORKERS.has(target.name)) {
-    const sharedSecret = jwtSecretState?.value;
-    const resolvedSecret = sharedSecret ||
-      existingJwtSecret(previousSettings) ||
-      jwtSecret ||
-      (await siblingJwtSecret(target, token, fetchImpl)) ||
-      `${crypto.randomUUID()}${crypto.randomUUID()}`;
-    if (jwtSecretState) jwtSecretState.value = resolvedSecret;
-    repository.wrangler = injectJwtSecret(repository.wrangler, resolvedSecret);
+  // The issuer alone signs and verifies access tokens. Rotate historical
+  // plain-text bindings on migration, then inherit the write-only secret.
+  if (target.worker === "authentication-client-worker" &&
+      !existingBindings(previousSettings).some(b => b.name === "JWT_SECRET_KEY" && b.type === "secret_text")) {
+    repository.wrangler.secret_texts = [
+      ...(repository.wrangler.secret_texts || []),
+      {name:"JWT_SECRET_KEY",text:crypto.randomUUID()+crypto.randomUUID()}
+    ];
   }
   const assets = [...repository.contents.entries()]
     .filter(([path]) => path.startsWith(`${target.assetsDirectory}/`))
@@ -909,14 +863,14 @@ export async function updateWorker(
     }));
   
   const deployResult = await deployWorkerViaApi(
-    accountId,
+    target.accountId,
     token,
-    target.name,
+    target.worker,
     modules,
-    metadata
+    metadata,
+    fetchImpl
   );
   await syncWorkerSubdomain(target, repository.wrangler, token, fetchImpl);
-  console.error("[UPDATE-CLIENT] worker deploy termine : " + JSON.stringify(deployResult));
   return {
     name: target.name,
     status: existed ? "updated" : "created",
@@ -930,23 +884,10 @@ export async function updateWorkers(
   { token, githubToken, accountId, fetchImpl = fetch }: any = {}
 ) {
   const results = [];
-  const jwtSecretState: { value?: string } = {};
-  // Seed the shared JWT secret from whatever is already deployed. Without this,
-  // the first JWT worker keeps its own existing secret while the second would
-  // fall back to a fresh random one whenever the first deploy changed nothing —
-  // leaving the pair permanently mismatched (bad_signature on every request).
-  for (const target of parseConfiguration(configuration)) {
-    if (!JWT_AUTH_WORKERS.has(target.name) || jwtSecretState.value) continue;
-    try {
-      const latest = await readLatestVersion({ ...target, accountId: target.accountId || accountId }, token, fetchImpl);
-      const existing = existingJwtSecret(latest);
-      if (existing) jwtSecretState.value = existing;
-    } catch { /* worker may not exist yet — the per-target deploy handles it */ }
-  }
   for (const target of parseConfiguration(configuration)) {
     try {
       results.push(await updateWorker(target, {
-        token, githubToken, accountId, jwtSecretState, fetchImpl,
+        token, githubToken, accountId, fetchImpl,
       }));
     } catch (error) {
       results.push({ name: target.name, status: "error", error: error instanceof Error ? error.message : String(error) });
@@ -1047,7 +988,7 @@ export async function ensureDeclaredGateways(
         declared.get(id).push(target.name);
       }
     } catch (error) {
-      console.warn(`[UPDATE-CLIENT] cannot read ${target.name} for gateway scan: ${error.message}`);
+      console.warn(`[UPDATE-CLIENT] cannot read ${target.name} for gateway scan`);
     }
   }
   if (onlyId && !declared.size) throw new Error(`Unknown AI gateway '${onlyId}'`);
@@ -1057,7 +998,7 @@ export async function ensureDeclaredGateways(
     const list = await requestJson(base, { headers }, fetchImpl);
     existing = new Set((list.result || []).map((gateway) => gateway.id || gateway.name));
   } catch (error) {
-    console.warn(`[UPDATE-CLIENT] cannot list AI gateways: ${error.message}`);
+    console.warn(`[UPDATE-CLIENT] cannot list AI gateways`);
   }
 
   const report = [];
