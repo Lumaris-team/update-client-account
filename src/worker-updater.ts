@@ -538,6 +538,52 @@ function cloudflareHeaders(token) {
   return { Authorization: `Bearer ${token}` };
 }
 
+// Secrets Store bindings injected per worker, independent of the repo's
+// wrangler.jsonc — bound only when the secret exists in the target
+// account's store (an account without it simply doesn't get the binding).
+const INJECTED_STORE_SECRETS = {
+  "main-client-worker": [
+    // Prénom du compte — affiché dans les salutations (site + apps) et
+    // éditable depuis la page Compte via /credentials/store/USER_FIRST_NAME.
+    { binding: "USER_FIRST_NAME", secret_name: "USER_FIRST_NAME" },
+  ],
+};
+
+async function injectStoreSecrets(wrangler, target, token, fetchImpl) {
+  const extras = INJECTED_STORE_SECRETS[target.worker] || [];
+  if (!extras.length) return wrangler;
+  const declared = new Set((wrangler.secrets_store_secrets || []).map((b) => b.binding));
+  const missing = extras.filter((e) => !declared.has(e.binding));
+  if (!missing.length) return wrangler;
+  try {
+    const headers = cloudflareHeaders(token);
+    const storesResponse = await requestJson(
+      `${CLOUDFLARE_API}/accounts/${target.accountId}/secrets_store/stores`,
+      { headers }, fetchImpl
+    );
+    const stores = storesResponse.result || [];
+    const declaredBindings = wrangler.secrets_store_secrets || [];
+    const store = stores.length === 1 ? stores[0]
+      : stores.find((item) => declaredBindings.some((b) =>
+          b.store_id === item.id || b.store_id === item.name)) || null;
+    if (!store?.id) return wrangler;
+    const secretsResponse = await requestJson(
+      `${CLOUDFLARE_API}/accounts/${target.accountId}/secrets_store/stores/${encodeURIComponent(store.id)}/secrets`,
+      { headers }, fetchImpl
+    );
+    const available = new Set((secretsResponse.result || []).map((s) => s.name));
+    const injected = missing
+      .filter((e) => available.has(e.secret_name))
+      .map((e) => ({ binding: e.binding, store_id: store.id, secret_name: e.secret_name }));
+    if (!injected.length) return wrangler;
+    return { ...wrangler, secrets_store_secrets: [...declaredBindings, ...injected] };
+  } catch {
+    // Injection best-effort : un compte sans Secrets Store ou une API en
+    // échec ne doit pas bloquer le déploiement du worker.
+    return wrangler;
+  }
+}
+
 async function resolveSecretStoreBindings(wrangler, target, token, fetchImpl) {
   const bindings = wrangler.secrets_store_secrets || [];
   if (!bindings.length) return wrangler;
@@ -827,6 +873,7 @@ export async function updateWorker(
   transpileTypeScript(repository.contents, target.assetsDirectory);
   repository.wrangler = await resolveD1Bindings(repository.wrangler, target, token, fetchImpl);
   repository.wrangler = await resolveSecretStoreBindings(repository.wrangler, target, token, fetchImpl);
+  repository.wrangler = await injectStoreSecrets(repository.wrangler, target, token, fetchImpl);
   repository.wrangler = await ensureAiGateways(repository.wrangler, target, token, fetchImpl);
   // The issuer alone signs and verifies access tokens. Rotate historical
   // plain-text bindings on migration, then inherit the write-only secret.
