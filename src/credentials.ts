@@ -28,7 +28,7 @@ const MANAGED = {
 
 // Secrets Store secrets (bindings `secrets_store_secrets`), read live by the
 // worker on each call — updating them needs no redeploy.
-const STORE_MANAGED = ["MAIN_PASSWORD"];
+const STORE_MANAGED = ["MAIN_PASSWORD", "USER_FIRST_NAME"];
 
 const IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
