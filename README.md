@@ -1,5 +1,7 @@
 # Worker updater
 
+[Procédure de migration et contrôles de mise en service](SECURITY_ROLLOUT.md)
+
 Ce Worker redéploie directement les Workers Cloudflare configurés, sans
 GitHub Actions et sans liaison entre GitHub et Cloudflare.
 
@@ -63,7 +65,9 @@ le `wrangler.jsonc` du consommateur, ex. :
 | `ed-client-worker` | API ÉcoleDirecte interne (login, QCM 2FA, notes, devoirs, emploi du temps) | `ED_CLIENT` |
 | `mega-client-worker` | Stockage MEGA interne (fichiers, état applicatif, stats) — aucun fichier utilisateur n'est chargé en mémoire, les téléchargements renvoient des URLs publiques MEGA | `MEGA_CLIENT` |
 | `crons-client-worker` | Worker cron interne : détection des devoirs ÉcoleDirecte (new/modifié/supprimé), purge D1 des tâches > 7 jours, déclenchement quotidien de l'updater à 02:00 | `ED_CLIENT`, `UPDATER`, `TIMETABLE`, `SCHOOL_DATA` |
-| `lumaquiz-client-worker` | Quiz en direct LumaQuiz (Durable Object par code, WebSocket) — rejoint via `main-website` et lit les quiz via `MAIN_CLIENT` | `MAIN_CLIENT` |
+| `ai-client-worker` | Modèles, analyse et historique IA | `AI_CLIENT` |
+
+Le Worker public de jeu `lumaquiz-client-worker` utilise le service interne `MAIN_CLIENT` pour accéder au quiz de son organisateur.
 
 Pour déployer ces workers internes, ajouter leurs dépôts à `CONFIGURATION` :
 
@@ -85,12 +89,7 @@ désormais déclenché par `crons-client-worker` via `POST /api/internal/update-
 (réponse `202` immédiate, déploiement en `ctx.waitUntil`).
 
 La valeur `service` du binding doit correspondre au **nom du Worker déployé**
-(la clé JSON ou le champ `worker`). Les secrets `ED_USERNAME` / `ED_PASSWORD`
-ne sont **pas** gérés par l'updater : ils se définissent directement sur
-`ed-client-worker` (`wrangler secret put` ou dashboard → Variables) et sont
-conservés entre déploiements grâce aux bindings `inherit`. Idem pour
-`MEGA_EMAIL` / `MEGA_PASSWORD` sur `mega-client-worker` (secret simple ou
-binding Secrets Store — les deux sont supportés par le worker).
+(la clé JSON ou le champ `worker`). Les réglages du compte permettent de modifier les identifiants des fournisseurs autorisés via une liaison interne. Les mises à jour préservent les secrets privés nécessaires à chaque service.
 
 ## Limites du Worker Free
 
@@ -120,9 +119,12 @@ l'URL dans `workersDevUrl`, au format
 Exemple de déclenchement manuel :
 
 ```bash
-curl -X POST https://<worker>.workers.dev/api/update-workers
+curl -X POST -H "Authorization: Bearer $UPDATER_TOKEN" https://<worker>.workers.dev/api/update-workers
 ```
 
 Le token Cloudflare n'est jamais renvoyé dans les réponses. La route doit
 être protégée par Cloudflare Access ou une règle de pare-feu si elle est
 exposée sur Internet.
+
+
+Le déclenchement manuel est désactivé sans secret UPDATER_TOKEN dédié (32 caractères minimum, généré aléatoirement). Le conserver dans les secrets du Worker et de l’environnement d’administration. Les appels automatiques passent par les liaisons de services SELF et UPDATER. Les routes de gestion des identifiants sont exclusivement internes.

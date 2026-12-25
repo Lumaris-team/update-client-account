@@ -16,20 +16,18 @@
 //   PUT    /credentials/store/<secret>     → body { "value": "…" } updates a
 //                                            whitelisted Secrets Store secret
 //
-// The worker/secret pair is whitelisted: this endpoint is reachable on the
-// public workers.dev URL, so it must never write arbitrary secrets.
+// The internal service only accepts explicitly managed credential names.
 
 const CLOUDFLARE_API = "https://api.cloudflare.com/client/v4";
 
 const MANAGED = {
   "mega-client-worker": ["MEGA_EMAIL", "MEGA_PASSWORD"],
   "ed-client-worker": ["ED_USERNAME", "ED_PASSWORD"],
-  "ai-client-worker": ["GEMINI_API_TOKEN", "GROQ_API_TOKEN"],
+  "ai-client-worker": ["GEMINI_API_TOKEN", "GROQ_API_TOKEN", "OPENROUTER_API_TOKEN", "OPENAI_API_TOKEN", "ANTHROPIC_API_TOKEN"],
 };
 
 // Secrets Store secrets (bindings `secrets_store_secrets`), read live by the
 // worker on each call — updating them needs no redeploy.
-const STORE_ID = "fc9ae3a7d41143acb136cca284e0c748";
 const STORE_MANAGED = ["MAIN_PASSWORD"];
 
 const IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -67,7 +65,7 @@ export async function credentialsStatus({ accountId, token, fetchImpl = fetch }:
       const present = new Set((await listSecrets(accountId, token, worker, fetchImpl)).map((s: any) => s.name));
       out[worker] = Object.fromEntries(names.map((n) => [n, { set: present.has(n) }]));
     } catch (e: any) {
-      errors[worker] = e?.message || String(e);
+      errors[worker] = "status_unavailable";
       out[worker] = Object.fromEntries(names.map((n) => [n, { set: null }]));
     }
   }));
@@ -107,7 +105,12 @@ export async function setStoreSecret({ accountId, token, name, value, fetchImpl 
   if (typeof value !== "string" || !value.length) {
     throw Object.assign(new Error("A non-empty string 'value' is required"), { status: 400 });
   }
-  const base = `${CLOUDFLARE_API}/accounts/${accountId}/secrets_store/stores/${STORE_ID}/secrets`;
+  const root = `${CLOUDFLARE_API}/accounts/${accountId}/secrets_store/stores`;
+  const stores = await cfFetch(root, {headers:headers(token)}, fetchImpl);
+  if (!Array.isArray(stores) || stores.length !== 1 || !stores[0]?.id) {
+    throw new Error("Account secret store unavailable or ambiguous");
+  }
+  const base = `${root}/${encodeURIComponent(stores[0].id)}/secrets`;
   const list: any = await cfFetch(base, { headers: headers(token) }, fetchImpl);
   const existing = (Array.isArray(list) ? list : []).find((s: any) => s.name === name);
   if (!existing?.id) {
@@ -129,7 +132,7 @@ export async function handleCredentialsRoute(url, method, request, env, fetchImp
   const json = (body: any, status = 200) =>
     new Response(JSON.stringify(body), {
       status,
-      headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" },
+      headers: { "Content-Type": "application/json", "Cache-Control":"no-store" },
     });
   const fail = (e: any) => json({ error: e?.message || String(e) }, e?.status || 500);
 

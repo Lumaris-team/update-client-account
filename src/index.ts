@@ -8,17 +8,23 @@ import { handleCredentialsRoute } from "./credentials.ts";
 // The chained helpers below fan out one (database, table) pair per HTTP call
 // to this worker's own /storage/<db>/<table> route — each call is a separate
 // invocation with a fresh subrequest budget.
-const SELF_BASE = "https://update-client-account.danielersen-cloudflare-account.workers.dev";
-
-function selfBase(env, origin) {
-  return String(origin || env.SELF_URL || SELF_BASE).replace(/\/+$/, "");
+function selfFetch(env, _origin, path, method) {
+  if (!env.SELF?.fetch) throw new Error("SELF binding required");
+  return env.SELF.fetch(`https://update-client-account${path}`, { method });
 }
 
-// A Worker cannot fetch its own workers.dev hostname (instant 404), so the
-// chained per-table calls go through the SELF service binding when present.
-function selfFetch(env, origin, path, method) {
-  if (env.SELF?.fetch) return env.SELF.fetch(`https://update-client-account${path}`, { method });
-  return fetch(`${selfBase(env, origin)}${path}`, { method });
+// Never accept a Cloudflare management credential as a deployment trigger.
+async function manualUpdate(request, env) {
+  const token = env.UPDATER_TOKEN;
+  if (typeof token !== "string" || token.length < 32 || token === env.CLOUDFLARE_ACCOUNT_TOKEN ||
+      request.method !== "POST" || request.headers.has("Origin")) return false;
+  const auth = request.headers.get("Authorization");
+  if (!auth || auth.length > 1024) return false;
+  const digest = async text => new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
+  const [a,b] = await Promise.all([digest(auth), digest("Bearer " + token)]);
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+  return diff === 0;
 }
 
 function mergeSyncReport(merged, body) {
@@ -107,9 +113,6 @@ async function chainedStorage(env, origin, { method = "POST", onlyDb = null, onl
 // invocation exhausts the per-invocation subrequest budget and the tail
 // workers fail with "Too many subrequests". So runAll chains one self-request
 // per worker through /workers/<name> — every deploy gets a fresh budget.
-// JWT safety is preserved: updateWorker reuses the secret already deployed on
-// each JWT worker (or the sibling's), so splitting the run cannot desync the
-// authentication/main pair.
 async function runAll(env, origin = null) {
   const targets = parseConfiguration(env.CONFIGURATION);
   const results = [];
@@ -157,26 +160,20 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const method = request.method;
-    const corsHeaders = {
-      "Content-Type": "application/json",
-      "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-      "Access-Control-Allow-Headers": "*"
-    };
-
-    if (method === "OPTIONS") {
-      return new Response(null, { status: 204, headers: corsHeaders });
+    const corsHeaders = { "Content-Type":"application/json", "Cache-Control":"no-store", "X-Content-Type-Options":"nosniff" };
+    const isInternal = ["https://updater.internal","https://update-client-account"].includes(url.origin);
+    if (!isInternal) {
+      if (url.protocol !== "https:" || url.pathname !== "/api/update-workers" || !await manualUpdate(request,env)) {
+        return new Response(null, {status:404, headers:corsHeaders});
+      }
+      try {
+        const results = await runAll(env,url.origin);
+        const completed = results.every(r => r?.status !== "error");
+        return Response.json({completed}, {status:completed ? 200 : 502, headers:corsHeaders});
+      } catch {
+        return Response.json({completed:false}, {status:502, headers:corsHeaders});
+      }
     }
-
-    // Deploy triggers are reachable two ways:
-    //  - service binding (hostname "updater.internal") — used by crons-client-worker
-    //  - public workers.dev URL with `Authorization: Bearer <UPDATER_TOKEN>`
-    //    (UPDATER_TOKEN is a wrangler secret) — manual ops trigger.
-    // update-client-account has workers_dev enabled, so without the hostname
-    // check anyone could POST a redeploy of every worker — which also rotates
-    // the shared JWT secret and logs out all users.
-    // Auth removed: all deploy/database endpoints accept plain POSTs.
-    const isInternal = true;
 
     // =========================
     // 🧭 ORGANIZED API (internal-only)
@@ -302,7 +299,7 @@ export default {
       if (root === "subjects" && seg.length === 1) {
         const edFetch = (path: string) =>
           env.ED_CLIENT
-            ? env.ED_CLIENT.fetch(`https://ed-client${path}`)
+            ? env.ED_CLIENT.fetch(`https://ed.internal${path}`)
             : Promise.reject(new Error("ED_CLIENT service binding is not configured"));
         try {
           const report = await syncSubjects({ ...cf, edFetch, apply: method === "POST" });
@@ -336,9 +333,6 @@ export default {
       }
 
       try {
-        console.log("DEBUG: env keys:", Object.keys(env));
-        console.log("DEBUG: CLOUDFLARE_ACCOUNT_TOKEN exists:", !!env.CLOUDFLARE_ACCOUNT_TOKEN);
-        console.log("DEBUG: CLOUDFLARE_ACCOUNT_ID exists:", !!env.CLOUDFLARE_ACCOUNT_ID);
         
         if (!env.CLOUDFLARE_ACCOUNT_TOKEN) {
           throw new Error("CLOUDFLARE_ACCOUNT_TOKEN is not configured in worker secrets");
@@ -350,7 +344,7 @@ export default {
         const results = await runAll(env, url.origin);
         return new Response(JSON.stringify({ results }), { headers: corsHeaders });
       } catch (error) {
-        console.error("WORKER UPDATE ERROR:", error?.stack || error);
+        console.error("WORKER UPDATE ERROR");
         return new Response(JSON.stringify({ error: error.message }), {
           status: 500,
           headers: corsHeaders,
@@ -373,7 +367,7 @@ export default {
         const report = await chainedStorage(env, url.origin, { method: "POST" });
         return new Response(JSON.stringify(report), { headers: corsHeaders });
       } catch (error) {
-        console.error("DATABASE SYNC ERROR:", error?.stack || error);
+        console.error("DATABASE SYNC ERROR");
         return new Response(JSON.stringify({ error: error.message }), {
           status: 500,
           headers: corsHeaders,
@@ -394,7 +388,7 @@ export default {
       }
       ctx.waitUntil(
         runAll(env, url.origin).catch((error) => {
-          console.error("INTERNAL WORKER UPDATE ERROR:", error?.stack || error);
+          console.error("INTERNAL WORKER UPDATE ERROR");
         })
       );
       return new Response(JSON.stringify({ accepted: true }), {
@@ -416,8 +410,8 @@ export default {
       }
       ctx.waitUntil(
         chainedStorage(env, url.origin, { method: "POST" })
-          .then((report) => console.log("INTERNAL DB SYNC:", JSON.stringify(report).slice(0, 4000)))
-          .catch((error) => console.error("INTERNAL DB SYNC ERROR:", error?.stack || error))
+          .then(() => console.log("INTERNAL DB SYNC COMPLETE"))
+          .catch((error) => console.error("INTERNAL DB SYNC ERROR"))
       );
       return new Response(JSON.stringify({ accepted: true }), {
         status: 202,
@@ -438,8 +432,8 @@ export default {
       }
       ctx.waitUntil(
         fanOutAll(env, url.origin)
-          .then((report) => console.log("INTERNAL FANOUT:", JSON.stringify(report).slice(0, 8000)))
-          .catch((error) => console.error("INTERNAL FANOUT ERROR:", error?.stack || error))
+          .then(() => console.log("INTERNAL FANOUT COMPLETE"))
+          .catch((error) => console.error("INTERNAL FANOUT ERROR"))
       );
       return new Response(JSON.stringify({ accepted: true }), {
         status: 202,
@@ -459,7 +453,7 @@ export default {
           headers: corsHeaders
         })
       } catch (e) {
-        console.error("API ERROR:", e?.stack || e);
+        console.error("API ERROR");
         return new Response(JSON.stringify({
           error: e?.message,
         }), {
@@ -500,7 +494,7 @@ export default {
   async scheduled(controller, env, ctx) {
     ctx.waitUntil(
       runAll(env).catch((error) => {
-        console.error("SCHEDULED WORKER UPDATE ERROR:", error?.stack || error);
+        console.error("SCHEDULED WORKER UPDATE ERROR");
         throw error;
       })
     );
