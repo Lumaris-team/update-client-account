@@ -1,4 +1,5 @@
 import * as babel from "@babel/standalone";
+import { logWarn, errMsg } from "./log.ts";
 
 const GITHUB_API = "https://api.github.com";
 const CLOUDFLARE_API = "https://api.cloudflare.com/client/v4";
@@ -689,7 +690,7 @@ async function ensureAiGateways(wrangler, target, token, fetchImpl) {
     const list = await requestJson(base, { headers }, fetchImpl);
     existing = new Set((list.result || []).map((gateway) => gateway.id || gateway.name));
   } catch (error) {
-    console.warn(`[UPDATE-CLIENT] cannot list AI gateways for ${target.name}`);
+    logWarn("update.gateway.list_failed", { worker: target.name, error: errMsg(error) });
   }
   for (const entry of gateways) {
     const id = typeof entry === "string" ? entry : entry?.id;
@@ -1035,7 +1036,7 @@ export async function ensureDeclaredGateways(
         declared.get(id).push(target.name);
       }
     } catch (error) {
-      console.warn(`[UPDATE-CLIENT] cannot read ${target.name} for gateway scan`);
+      logWarn("update.gateway.scan_read_failed", { worker: target.name, error: errMsg(error) });
     }
   }
   if (onlyId && !declared.size) throw new Error(`Unknown AI gateway '${onlyId}'`);
@@ -1045,7 +1046,7 @@ export async function ensureDeclaredGateways(
     const list = await requestJson(base, { headers }, fetchImpl);
     existing = new Set((list.result || []).map((gateway) => gateway.id || gateway.name));
   } catch (error) {
-    console.warn(`[UPDATE-CLIENT] cannot list AI gateways`);
+    logWarn("update.gateway.list_failed", { error: errMsg(error) });
   }
 
   const report = [];

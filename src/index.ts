@@ -2,6 +2,7 @@ import { updateSingleWorker, auditWorkers, ensureDeclaredGateways, auditResource
 import { syncDatabases, verifyDatabases, schemaWorkItems } from "./database-updater.ts";
 import { syncSubjects } from "./subjects-sync.ts";
 import { handleCredentialsRoute } from "./credentials.ts";
+import { logInfo, logWarn, logError, errMsg, job } from "./log.ts";
 
 // Syncing every D1 database inside a single Worker invocation exceeds the
 // Cloudflare subrequest limit (one API call per table introspection/ALTER).
@@ -120,13 +121,21 @@ async function runAll(env, origin = null) {
     try {
       const res = await selfFetch(env, origin, `/workers/${encodeURIComponent(target.name)}`, "POST");
       const body: any = await res.json().catch(() => ({}));
-      results.push(res.ok
+      const entry = res.ok
         ? body
-        : { name: target.name, status: "error", error: body?.error || `HTTP ${res.status}` });
+        : { name: target.name, status: "error", error: body?.error || `HTTP ${res.status}` };
+      if (entry?.status === "error") {
+        logWarn("update.worker.failed", { worker: target.name, error: entry.error });
+      }
+      results.push(entry);
     } catch (error: any) {
-      results.push({ name: target.name, status: "error", error: error?.message || String(error) });
+      const message = error?.message || String(error);
+      logWarn("update.worker.failed", { worker: target.name, error: message });
+      results.push({ name: target.name, status: "error", error: message });
     }
   }
+  const failures = results.filter((r: any) => r?.status === "error").length;
+  logInfo("update.workers.done", { total: results.length, failures });
   return results;
 }
 
@@ -148,12 +157,21 @@ async function fanOutAll(env, origin) {
     try {
       const res = await selfFetch(env, origin, path, "POST");
       const body: any = await res.json().catch(() => ({}));
-      return [key, res.ok ? body : { error: body?.error || `HTTP ${res.status}` }];
+      const value = res.ok ? body : { error: body?.error || `HTTP ${res.status}` };
+      if (value?.error) logWarn("update.fanout.leg_failed", { leg: key, error: value.error });
+      return [key, value];
     } catch (error: any) {
-      return [key, { error: error?.message || String(error) }];
+      const message = error?.message || String(error);
+      logWarn("update.fanout.leg_failed", { leg: key, error: message });
+      return [key, { error: message }];
     }
   }));
-  return Object.fromEntries(entries);
+  const report = Object.fromEntries(entries);
+  logInfo("update.fanout.done", {
+    legs: legs.length,
+    failed: Object.values(report).filter((v: any) => v?.error).length,
+  });
+  return report;
 }
 
 export default {
@@ -343,8 +361,8 @@ export default {
         
         const results = await runAll(env, url.origin);
         return new Response(JSON.stringify({ results }), { headers: corsHeaders });
-      } catch (error) {
-        console.error("WORKER UPDATE ERROR");
+      } catch (error: any) {
+        logError("update.request.error", { path: "/api/update-workers", error: errMsg(error) });
         return new Response(JSON.stringify({ error: error.message }), {
           status: 500,
           headers: corsHeaders,
@@ -366,8 +384,8 @@ export default {
       try {
         const report = await chainedStorage(env, url.origin, { method: "POST" });
         return new Response(JSON.stringify(report), { headers: corsHeaders });
-      } catch (error) {
-        console.error("DATABASE SYNC ERROR");
+      } catch (error: any) {
+        logError("update.request.error", { path: "/api/database", error: errMsg(error) });
         return new Response(JSON.stringify({ error: error.message }), {
           status: 500,
           headers: corsHeaders,
@@ -387,9 +405,10 @@ export default {
         });
       }
       ctx.waitUntil(
-        runAll(env, url.origin).catch((error) => {
-          console.error("INTERNAL WORKER UPDATE ERROR");
-        })
+        job("internal-worker-update", () => runAll(env, url.origin))
+          .catch((error) => {
+            logError("update.internal.failed", { leg: "workers", error: errMsg(error) });
+          })
       );
       return new Response(JSON.stringify({ accepted: true }), {
         status: 202,
@@ -409,9 +428,9 @@ export default {
         });
       }
       ctx.waitUntil(
-        chainedStorage(env, url.origin, { method: "POST" })
-          .then(() => console.log("INTERNAL DB SYNC COMPLETE"))
-          .catch((error) => console.error("INTERNAL DB SYNC ERROR"))
+        job("internal-db-sync", () => chainedStorage(env, url.origin, { method: "POST" }))
+          .then(() => logInfo("update.internal.done", { leg: "storage" }))
+          .catch((error) => logError("update.internal.failed", { leg: "storage", error: errMsg(error) }))
       );
       return new Response(JSON.stringify({ accepted: true }), {
         status: 202,
@@ -431,9 +450,9 @@ export default {
         });
       }
       ctx.waitUntil(
-        fanOutAll(env, url.origin)
-          .then(() => console.log("INTERNAL FANOUT COMPLETE"))
-          .catch((error) => console.error("INTERNAL FANOUT ERROR"))
+        job("internal-fanout", () => fanOutAll(env, url.origin))
+          .then(() => logInfo("update.internal.done", { leg: "all" }))
+          .catch((error) => logError("update.internal.failed", { leg: "all", error: errMsg(error) }))
       );
       return new Response(JSON.stringify({ accepted: true }), {
         status: 202,
@@ -453,7 +472,7 @@ export default {
           headers: corsHeaders
         })
       } catch (e) {
-        console.error("API ERROR");
+        logError("api.request.error", { path: url.pathname, error: errMsg(e) });
         return new Response(JSON.stringify({
           error: e?.message,
         }), {
@@ -493,10 +512,11 @@ export default {
 
   async scheduled(controller, env, ctx) {
     ctx.waitUntil(
-      runAll(env).catch((error) => {
-        console.error("SCHEDULED WORKER UPDATE ERROR");
-        throw error;
-      })
+      job("scheduled-worker-update", () => runAll(env))
+        .catch((error) => {
+          logError("update.scheduled.failed", { error: errMsg(error) });
+          throw error;
+        })
     );
   },
 };
