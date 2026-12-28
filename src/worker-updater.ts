@@ -675,6 +675,41 @@ export async function resolveD1Bindings(wrangler, target, token, fetchImpl) {
   return { ...wrangler, d1_databases: resolved };
 }
 
+// Vectorize indexes are account resources. Resolve/create them before upload so
+// every per-client luma worker has an isolated index in the same Cloudflare account.
+export async function ensureVectorizeIndexes(wrangler, target, token, fetchImpl) {
+  const bindings = wrangler.vectorize || [];
+  if (!bindings.length) return wrangler;
+  const headers = { ...cloudflareHeaders(token), "Content-Type": "application/json" };
+  const base = `${CLOUDFLARE_API}/accounts/${target.accountId}/vectorize/v2/indexes`;
+  const listed = await requestJson(base, { headers }, fetchImpl);
+  const existing = new Map((listed.result || []).map((item) => [item.name, item]));
+  for (const binding of bindings) {
+    if (!binding.index_name || !/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(binding.index_name)) {
+      throw new Error(`Vectorize binding '${binding.binding || "?"}' needs a valid index_name`);
+    }
+    const current = existing.get(binding.index_name);
+    if (current) {
+      const expected = binding.dimensions || 1024;
+      if (current.config?.dimensions && current.config.dimensions !== expected) {
+        throw new Error(`Vectorize index '${binding.index_name}' has ${current.config.dimensions} dimensions; expected ${expected}`);
+      }
+      continue;
+    }
+    const created = await requestJson(base, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        name: binding.index_name,
+        description: binding.description || `Lumaris ${target.worker} semantic index`,
+        config: { dimensions: binding.dimensions || 1024, metric: binding.metric || "cosine" },
+      }),
+    }, fetchImpl);
+    if (!created.result?.name) throw new Error(`Vectorize index '${binding.index_name}' could not be created`);
+  }
+  return wrangler;
+}
+
 // Custom AI Gateways declared by a repo (wrangler.ai_gateways) are verified
 // before every deploy; missing ones are created through the Cloudflare API so
 // AI traffic never points at a nonexistent gateway.
@@ -873,6 +908,7 @@ export async function updateWorker(
   };
   transpileTypeScript(repository.contents, target.assetsDirectory);
   repository.wrangler = await resolveD1Bindings(repository.wrangler, target, token, fetchImpl);
+  repository.wrangler = await ensureVectorizeIndexes(repository.wrangler, target, token, fetchImpl);
   repository.wrangler = await resolveSecretStoreBindings(repository.wrangler, target, token, fetchImpl);
   repository.wrangler = await injectStoreSecrets(repository.wrangler, target, token, fetchImpl);
   repository.wrangler = await ensureAiGateways(repository.wrangler, target, token, fetchImpl);

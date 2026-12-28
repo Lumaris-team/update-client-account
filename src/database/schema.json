@@ -577,6 +577,9 @@
               "type": "TEXT",
               "nullable": true
             }
+          ],
+          "primary_key": [
+            "task_id"
           ]
         },
         {
@@ -737,6 +740,9 @@
               "type": "TEXT",
               "nullable": true
             }
+          ],
+          "primary_key": [
+            "task_id"
           ]
         },
         {
@@ -947,6 +953,9 @@
               "type": "TEXT",
               "nullable": true
             }
+          ],
+          "primary_key": [
+            "task_id"
           ]
         },
         {
@@ -1137,6 +1146,9 @@
               "type": "TEXT",
               "nullable": true
             }
+          ],
+          "primary_key": [
+            "task_id"
           ]
         },
         {
@@ -1897,6 +1909,9 @@
                 "lesson_id"
               ]
             }
+          ],
+          "primary_key": [
+            "lesson_id"
           ]
         },
         {
@@ -2380,11 +2395,15 @@
           "indexes": [
             {
               "name": "idx_ed_homeworks_deleted",
-              "columns": ["deleted"]
+              "columns": [
+                "deleted"
+              ]
             },
             {
               "name": "idx_ed_homeworks_date",
-              "columns": ["date"]
+              "columns": [
+                "date"
+              ]
             }
           ]
         }
@@ -2616,26 +2635,80 @@
         },
         {
           "name": "account_profile",
-          "primary_key": ["user_id"],
+          "primary_key": [
+            "user_id"
+          ],
           "columns": [
-            {"name": "user_id", "type": "TEXT", "nullable": false},
-            {"name": "first_name", "type": "TEXT", "nullable": true},
-            {"name": "last_name", "type": "TEXT", "nullable": true},
-            {"name": "updated_at", "type": "TIMESTAMP", "nullable": true, "default_sql": "CURRENT_TIMESTAMP"}
+            {
+              "name": "user_id",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "first_name",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "last_name",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "updated_at",
+              "type": "TIMESTAMP",
+              "nullable": true,
+              "default_sql": "CURRENT_TIMESTAMP"
+            }
           ]
         },
         {
           "name": "account_notifications",
-          "primary_key": ["id"],
+          "primary_key": [
+            "id"
+          ],
           "columns": [
-            {"name": "id", "type": "TEXT", "nullable": false},
-            {"name": "user_id", "type": "TEXT", "nullable": false},
-            {"name": "kind", "type": "TEXT", "nullable": false},
-            {"name": "title", "type": "TEXT", "nullable": false},
-            {"name": "body", "type": "TEXT", "nullable": true},
-            {"name": "link", "type": "TEXT", "nullable": true},
-            {"name": "read_at", "type": "TIMESTAMP", "nullable": true},
-            {"name": "created_at", "type": "TIMESTAMP", "nullable": true, "default_sql": "CURRENT_TIMESTAMP"}
+            {
+              "name": "id",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "user_id",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "kind",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "title",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "body",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "link",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "read_at",
+              "type": "TIMESTAMP",
+              "nullable": true
+            },
+            {
+              "name": "created_at",
+              "type": "TIMESTAMP",
+              "nullable": true,
+              "default_sql": "CURRENT_TIMESTAMP"
+            }
           ]
         }
       ]
@@ -2961,6 +3034,167 @@
               "columns": [
                 "session_id",
                 "step_index"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "luma_data",
+      "tables": [
+        {
+          "name": "luma_messages",
+          "primary_key": [
+            "id"
+          ],
+          "columns": [
+            {
+              "name": "id",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "role",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "content",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "created_at",
+              "type": "TEXT",
+              "nullable": false,
+              "default_sql": "CURRENT_TIMESTAMP"
+            }
+          ],
+          "indexes": [
+            {
+              "name": "idx_luma_messages_created",
+              "columns": [
+                "created_at"
+              ]
+            }
+          ]
+        },
+        {
+          "name": "luma_turns",
+          "primary_key": [
+            "id"
+          ],
+          "columns": [
+            {
+              "name": "id",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "user_id",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "state",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "created_at",
+              "type": "TEXT",
+              "nullable": false,
+              "default_sql": "CURRENT_TIMESTAMP"
+            },
+            {
+              "name": "updated_at",
+              "type": "TEXT",
+              "nullable": false,
+              "default_sql": "CURRENT_TIMESTAMP"
+            }
+          ],
+          "indexes": [
+            {
+              "name": "idx_luma_turns_state",
+              "columns": [
+                "state",
+                "updated_at"
+              ]
+            }
+          ]
+        },
+        {
+          "name": "luma_pending_actions",
+          "primary_key": [
+            "id"
+          ],
+          "columns": [
+            {
+              "name": "id",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "user_id",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "database_name",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "table_name",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "row_key_json",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "before_json",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "changes_json",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "summary",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "status",
+              "type": "TEXT",
+              "nullable": false,
+              "default": "pending"
+            },
+            {
+              "name": "expires_at",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "created_at",
+              "type": "TEXT",
+              "nullable": false,
+              "default_sql": "CURRENT_TIMESTAMP"
+            }
+          ],
+          "indexes": [
+            {
+              "name": "idx_luma_pending_user_status",
+              "columns": [
+                "user_id",
+                "status",
+                "expires_at"
               ]
             }
           ]

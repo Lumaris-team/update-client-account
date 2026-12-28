@@ -577,6 +577,9 @@ export default {
               "type": "TEXT",
               "nullable": true
             }
+          ],
+          "primary_key": [
+            "task_id"
           ]
         },
         {
@@ -737,6 +740,9 @@ export default {
               "type": "TEXT",
               "nullable": true
             }
+          ],
+          "primary_key": [
+            "task_id"
           ]
         },
         {
@@ -947,6 +953,9 @@ export default {
               "type": "TEXT",
               "nullable": true
             }
+          ],
+          "primary_key": [
+            "task_id"
           ]
         },
         {
@@ -1137,6 +1146,9 @@ export default {
               "type": "TEXT",
               "nullable": true
             }
+          ],
+          "primary_key": [
+            "task_id"
           ]
         },
         {
@@ -1897,6 +1909,9 @@ export default {
                 "lesson_id"
               ]
             }
+          ],
+          "primary_key": [
+            "lesson_id"
           ]
         },
         {
@@ -2380,11 +2395,15 @@ export default {
           "indexes": [
             {
               "name": "idx_ed_homeworks_deleted",
-              "columns": ["deleted"]
+              "columns": [
+                "deleted"
+              ]
             },
             {
               "name": "idx_ed_homeworks_date",
-              "columns": ["date"]
+              "columns": [
+                "date"
+              ]
             }
           ]
         }
@@ -2422,34 +2441,128 @@ export default {
       "tables": [
         {
           "name": "customization",
-          "primary_key": ["setting"],
+          "primary_key": [
+            "setting"
+          ],
           "columns": [
-            {"name": "setting", "type": "TEXT", "nullable": false},
-            {"name": "default_light", "type": "TEXT", "nullable": true},
-            {"name": "default_dark", "type": "TEXT", "nullable": true},
-            {"name": "preferences", "type": "TEXT", "nullable": true},
-            {"name": "older_choice", "type": "TEXT", "nullable": true},
-            {"name": "active", "type": "TEXT", "nullable": true},
-            {"name": "created_at", "type": "TIMESTAMP", "nullable": true, "default_sql": "CURRENT_TIMESTAMP"},
-            {"name": "updated_at", "type": "TIMESTAMP", "nullable": true, "default_sql": "CURRENT_TIMESTAMP"}
+            {
+              "name": "setting",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "default_light",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "default_dark",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "preferences",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "older_choice",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "active",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "created_at",
+              "type": "TIMESTAMP",
+              "nullable": true,
+              "default_sql": "CURRENT_TIMESTAMP"
+            },
+            {
+              "name": "updated_at",
+              "type": "TIMESTAMP",
+              "nullable": true,
+              "default_sql": "CURRENT_TIMESTAMP"
+            }
           ],
           "ensure_rows": [
-            {"setting": "theme_mode", "default_light": "light", "default_dark": "dark", "active": "dark"},
-            {"setting": "background_type", "default_light": "gradient", "default_dark": "gradient", "active": "gradient"},
-            {"setting": "gradient_style", "default_light": "linear", "default_dark": "linear", "active": "linear"},
-            {"setting": "gradient_orientation", "default_light": "135deg", "default_dark": "135deg", "active": "135deg"},
-            {"setting": "color1", "default_light": "#FFF4F8", "default_dark": "#1C1C20", "active": "#1C1C20"},
-            {"setting": "color2", "default_light": "#7B3FE4", "default_dark": "#2548D8", "active": "#2548D8"},
-            {"setting": "color3", "default_light": "#FF8FCF", "default_dark": "#FF8A1F", "active": "#FF8A1F"},
-            {"setting": "solid_color", "default_light": "#f8fafc", "default_dark": "#08100f", "active": "#08100f"},
-            {"setting": "font_family", "default_light": "Inter, ui-sans-serif, system-ui, sans-serif", "default_dark": "Inter, ui-sans-serif, system-ui, sans-serif", "active": "Inter, ui-sans-serif, system-ui, sans-serif"},
-            {"setting": "font_weight", "default_light": "500", "default_dark": "500", "active": "500"},
-            {"setting": "font_size", "default_light": "16", "default_dark": "16", "active": "16"}
+            {
+              "setting": "theme_mode",
+              "default_light": "light",
+              "default_dark": "dark",
+              "active": "dark"
+            },
+            {
+              "setting": "background_type",
+              "default_light": "gradient",
+              "default_dark": "gradient",
+              "active": "gradient"
+            },
+            {
+              "setting": "gradient_style",
+              "default_light": "linear",
+              "default_dark": "linear",
+              "active": "linear"
+            },
+            {
+              "setting": "gradient_orientation",
+              "default_light": "135deg",
+              "default_dark": "135deg",
+              "active": "135deg"
+            },
+            {
+              "setting": "color1",
+              "default_light": "#FFF4F8",
+              "default_dark": "#1C1C20",
+              "active": "#1C1C20"
+            },
+            {
+              "setting": "color2",
+              "default_light": "#7B3FE4",
+              "default_dark": "#2548D8",
+              "active": "#2548D8"
+            },
+            {
+              "setting": "color3",
+              "default_light": "#FF8FCF",
+              "default_dark": "#FF8A1F",
+              "active": "#FF8A1F"
+            },
+            {
+              "setting": "solid_color",
+              "default_light": "#f8fafc",
+              "default_dark": "#08100f",
+              "active": "#08100f"
+            },
+            {
+              "setting": "font_family",
+              "default_light": "Inter, ui-sans-serif, system-ui, sans-serif",
+              "default_dark": "Inter, ui-sans-serif, system-ui, sans-serif",
+              "active": "Inter, ui-sans-serif, system-ui, sans-serif"
+            },
+            {
+              "setting": "font_weight",
+              "default_light": "500",
+              "default_dark": "500",
+              "active": "500"
+            },
+            {
+              "setting": "font_size",
+              "default_light": "16",
+              "default_dark": "16",
+              "active": "16"
+            }
           ]
         },
         {
           "name": "workspace_prefs",
-          "primary_key": ["user_id", "setting"],
+          "primary_key": [
+            "user_id",
+            "setting"
+          ],
           "columns": [
             {
               "name": "user_id",
@@ -2522,26 +2635,80 @@ export default {
         },
         {
           "name": "account_profile",
-          "primary_key": ["user_id"],
+          "primary_key": [
+            "user_id"
+          ],
           "columns": [
-            {"name": "user_id", "type": "TEXT", "nullable": false},
-            {"name": "first_name", "type": "TEXT", "nullable": true},
-            {"name": "last_name", "type": "TEXT", "nullable": true},
-            {"name": "updated_at", "type": "TIMESTAMP", "nullable": true, "default_sql": "CURRENT_TIMESTAMP"}
+            {
+              "name": "user_id",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "first_name",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "last_name",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "updated_at",
+              "type": "TIMESTAMP",
+              "nullable": true,
+              "default_sql": "CURRENT_TIMESTAMP"
+            }
           ]
         },
         {
           "name": "account_notifications",
-          "primary_key": ["id"],
+          "primary_key": [
+            "id"
+          ],
           "columns": [
-            {"name": "id", "type": "TEXT", "nullable": false},
-            {"name": "user_id", "type": "TEXT", "nullable": false},
-            {"name": "kind", "type": "TEXT", "nullable": false},
-            {"name": "title", "type": "TEXT", "nullable": false},
-            {"name": "body", "type": "TEXT", "nullable": true},
-            {"name": "link", "type": "TEXT", "nullable": true},
-            {"name": "read_at", "type": "TIMESTAMP", "nullable": true},
-            {"name": "created_at", "type": "TIMESTAMP", "nullable": true, "default_sql": "CURRENT_TIMESTAMP"}
+            {
+              "name": "id",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "user_id",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "kind",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "title",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "body",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "link",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "read_at",
+              "type": "TIMESTAMP",
+              "nullable": true
+            },
+            {
+              "name": "created_at",
+              "type": "TIMESTAMP",
+              "nullable": true,
+              "default_sql": "CURRENT_TIMESTAMP"
+            }
           ]
         }
       ]
@@ -2867,6 +3034,167 @@ export default {
               "columns": [
                 "session_id",
                 "step_index"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "luma_data",
+      "tables": [
+        {
+          "name": "luma_messages",
+          "primary_key": [
+            "id"
+          ],
+          "columns": [
+            {
+              "name": "id",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "role",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "content",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "created_at",
+              "type": "TEXT",
+              "nullable": false,
+              "default_sql": "CURRENT_TIMESTAMP"
+            }
+          ],
+          "indexes": [
+            {
+              "name": "idx_luma_messages_created",
+              "columns": [
+                "created_at"
+              ]
+            }
+          ]
+        },
+        {
+          "name": "luma_turns",
+          "primary_key": [
+            "id"
+          ],
+          "columns": [
+            {
+              "name": "id",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "user_id",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "state",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "created_at",
+              "type": "TEXT",
+              "nullable": false,
+              "default_sql": "CURRENT_TIMESTAMP"
+            },
+            {
+              "name": "updated_at",
+              "type": "TEXT",
+              "nullable": false,
+              "default_sql": "CURRENT_TIMESTAMP"
+            }
+          ],
+          "indexes": [
+            {
+              "name": "idx_luma_turns_state",
+              "columns": [
+                "state",
+                "updated_at"
+              ]
+            }
+          ]
+        },
+        {
+          "name": "luma_pending_actions",
+          "primary_key": [
+            "id"
+          ],
+          "columns": [
+            {
+              "name": "id",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "user_id",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "database_name",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "table_name",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "row_key_json",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "before_json",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "changes_json",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "summary",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "status",
+              "type": "TEXT",
+              "nullable": false,
+              "default": "pending"
+            },
+            {
+              "name": "expires_at",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "created_at",
+              "type": "TEXT",
+              "nullable": false,
+              "default_sql": "CURRENT_TIMESTAMP"
+            }
+          ],
+          "indexes": [
+            {
+              "name": "idx_luma_pending_user_status",
+              "columns": [
+                "user_id",
+                "status",
+                "expires_at"
               ]
             }
           ]
