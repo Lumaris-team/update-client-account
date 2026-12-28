@@ -13,7 +13,7 @@
 
   // No cron here — the daily redeploy is triggered at 02:00 by the
   // `crons-client-worker` through the UPDATER service binding
-  // (POST /api/internal/update-workers).
+  // (POST /api/internal/all).
 
   // Internal service bindings — ED_CLIENT gives /subjects access to the
   // ÉcoleDirecte matière list; UPDATER is bound by crons-client-worker.

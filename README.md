@@ -85,8 +85,10 @@ Pour déployer ces workers internes, ajouter leurs dépôts à `CONFIGURATION` :
 L'ordre compte : `crons-client-worker` doit être déployé **après** `ed-client-worker` et
 `update-client-account` (ses service bindings `ED_CLIENT` / `UPDATER` doivent
 exister). Le cron quotidien de l'updater a été retiré de ce worker : il est
-désormais déclenché par `crons-client-worker` via `POST /api/internal/update-workers`
-(réponse `202` immédiate, déploiement en `ctx.waitUntil`).
+désormais déclenché par `crons-client-worker` via `POST /api/internal/all`.
+Le service binding attend le rapport complet; le cron attend directement le
+handler planifié. Le déploiement ne tourne donc pas après une réponse dans un
+`waitUntil` de 30 secondes.
 
 La mise à jour globale applique d'abord le schéma D1, puis déploie les workers,
 et enfin réconcilie les matières. Si la migration D1 échoue, les déploiements

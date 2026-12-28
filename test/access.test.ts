@@ -13,6 +13,31 @@ test("administration is private and a trigger does not grant credential access",
   const req = new Request("https://account.test/credentials",{headers:{Authorization:"Bearer "+env.UPDATER_TOKEN}});
   assert.equal((await updater.fetch(req,env,{})).status,404);
 });
+
+test("the internal deployment trigger awaits its report instead of running past waitUntil", async () => {
+  let waitUntilCalls = 0;
+  let legs = 0;
+  const env = {
+    CONFIGURATION: "{}",
+    SELF: {
+      async fetch() {
+        legs++;
+        await new Promise((resolve) => setTimeout(resolve, 40));
+        return Response.json({ errors: [], databases: [] });
+      },
+    },
+  };
+  const response = await updater.fetch(
+    new Request("https://update-client-account/api/internal/all", { method: "POST" }),
+    env,
+    { waitUntil() { waitUntilCalls++; } },
+  );
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.completed, true);
+  assert.equal(legs, 4);
+  assert.equal(waitUntilCalls, 0);
+});
 test("only the authentication worker inherits an existing private signing key",()=>{
   const check=(worker,type)=>workerMetadata({worker,mainModule:'index.js'}, {},null,{bindings:[{name:'JWT_SECRET_KEY',type}]}).bindings;
   assert.deepEqual(check("main-client-worker","plain_text"),[]);

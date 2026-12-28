@@ -106,9 +106,8 @@ async function chainedStorage(env, origin, { method = "POST", onlyDb = null, onl
   return merged;
 }
 
-// Worker redeploys only. The D1 schema sync is NOT chained here: the /storage
-// fan-out must run in its own invocation — see /api/internal/sync-databases,
-// triggered separately by crons-client-worker.
+// Worker redeploys only. The global /api/internal/all pass runs D1 sync in a
+// separate service-binding leg before this worker fan-out.
 //
 // Each worker deploy burns dozens of subrequests (repo tarball, esm.sh
 // bundles, several Cloudflare API calls). Deploying the whole fleet in one
@@ -390,9 +389,9 @@ export default {
       }
     }
 
-    // Internal trigger used by the `crons-client-worker` cron worker (service binding).
-    // Replies immediately and keeps deploying in the background so the
-    // caller never blocks on the full redeploy duration.
+    // Internal trigger used by `crons-client-worker`. Keep the service-binding
+    // request open until deployment finishes: HTTP requests have no hard wall
+    // time while connected, unlike waitUntil() after the response (30 seconds).
     if (url.pathname === "/api/internal/update-workers") {
       if (!isInternal) return new Response("Not found", { status: 404 });
       if (method !== "POST") {
@@ -401,21 +400,21 @@ export default {
           headers: { ...corsHeaders, Allow: "POST" },
         });
       }
-      ctx.waitUntil(
-        job("internal-worker-update", () => runAll(env, url.origin))
-          .catch((error) => {
-            logError("update.internal.failed", { leg: "workers", error: errMsg(error) });
-          })
-      );
-      return new Response(JSON.stringify({ accepted: true }), {
-        status: 202,
-        headers: corsHeaders,
-      });
+      try {
+        const results = await job("internal-worker-update", () => runAll(env, url.origin));
+        const failures = results.filter((result: any) => result?.status === "error");
+        return Response.json({ completed: failures.length === 0, results }, {
+          status: failures.length ? 502 : 200,
+          headers: corsHeaders,
+        });
+      } catch (error) {
+        logError("update.internal.failed", { leg: "workers", error: errMsg(error) });
+        return err(errMsg(error), 500);
+      }
     }
 
-    // D1 schema sync as its own invocation — the worker redeploy pass
-    // spends the entire subrequest budget, so this cannot share runAll's.
-    // Replies 202 and runs the chained /storage fan-out via ctx.waitUntil.
+    // D1 schema sync as its own invocation. The connected caller waits for the
+    // report, while each database/table child still gets its own subrequest budget.
     if (url.pathname === "/api/internal/sync-databases") {
       if (!isInternal) return new Response("Not found", { status: 404 });
       if (method !== "POST") {
@@ -424,20 +423,21 @@ export default {
           headers: { ...corsHeaders, Allow: "POST" },
         });
       }
-      ctx.waitUntil(
-        job("internal-db-sync", () => chainedStorage(env, url.origin, { method: "POST" }))
-          .then(() => logInfo("update.internal.done", { leg: "storage" }))
-          .catch((error) => logError("update.internal.failed", { leg: "storage", error: errMsg(error) }))
-      );
-      return new Response(JSON.stringify({ accepted: true }), {
-        status: 202,
-        headers: corsHeaders,
-      });
+      try {
+        const report = await job("internal-db-sync", () => chainedStorage(env, url.origin, { method: "POST" }));
+        logInfo("update.internal.done", { leg: "storage" });
+        return Response.json({ completed: report.errors.length === 0, report }, {
+          status: report.errors.length ? 502 : 200,
+          headers: corsHeaders,
+        });
+      } catch (error) {
+        logError("update.internal.failed", { leg: "storage", error: errMsg(error) });
+        return err(errMsg(error), 500);
+      }
     }
 
-    // EVERYTHING at once: D1 schema first, then workers and their dependent
-    // subject reconciliation, with each leg in its own invocation.
-    // Replies 202 and runs the whole pass via ctx.waitUntil.
+    // Everything: D1 schema first, then workers and dependent subject
+    // reconciliation. Awaiting keeps the chain alive beyond waitUntil's limit.
     if (url.pathname === "/api/internal/all") {
       if (!isInternal) return new Response("Not found", { status: 404 });
       if (method !== "POST") {
@@ -446,15 +446,18 @@ export default {
           headers: { ...corsHeaders, Allow: "POST" },
         });
       }
-      ctx.waitUntil(
-        job("internal-fanout", () => fanOutAll(env, url.origin))
-          .then(() => logInfo("update.internal.done", { leg: "all" }))
-          .catch((error) => logError("update.internal.failed", { leg: "all", error: errMsg(error) }))
-      );
-      return new Response(JSON.stringify({ accepted: true }), {
-        status: 202,
-        headers: corsHeaders,
-      });
+      try {
+        const report = await job("internal-fanout", () => fanOutAll(env, url.origin));
+        logInfo("update.internal.done", { leg: "all" });
+        const failures = Object.values(report).filter((value) => fanoutFailure(value) !== null);
+        return Response.json({ completed: failures.length === 0, ...report }, {
+          status: failures.length ? 502 : 200,
+          headers: corsHeaders,
+        });
+      } catch (error) {
+        logError("update.internal.failed", { leg: "all", error: errMsg(error) });
+        return err(errMsg(error), 500);
+      }
     }
 
     // =========================
@@ -507,13 +510,12 @@ export default {
     return env.ASSETS.fetch(request)
   },
 
-  async scheduled(controller, env, ctx) {
-    ctx.waitUntil(
-      job("scheduled-worker-update", () => runAll(env))
-        .catch((error) => {
-          logError("update.scheduled.failed", { error: errMsg(error) });
-          throw error;
-        })
-    );
+  async scheduled(controller, env) {
+    try {
+      await job("scheduled-worker-update", () => runAll(env));
+    } catch (error) {
+      logError("update.scheduled.failed", { error: errMsg(error) });
+      throw error;
+    }
   },
 };
