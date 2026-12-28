@@ -62,9 +62,9 @@ le `wrangler.jsonc` du consommateur, ex. :
 
 | Worker | Rôle | Binding côté consommateurs |
 |---|---|---|
-| `ed-client-worker` | API ÉcoleDirecte interne (login, QCM 2FA, notes, devoirs, emploi du temps) | `ED_CLIENT` |
+| `ed-client-worker` | Miroirs D1 de notes, devoirs et emploi du temps importés depuis l'appareil | `ED_CLIENT` |
 | `mega-client-worker` | Stockage MEGA interne (fichiers, état applicatif, stats) — aucun fichier utilisateur n'est chargé en mémoire, les téléchargements renvoient des URLs publiques MEGA | `MEGA_CLIENT` |
-| `crons-client-worker` | Worker cron interne : détection des devoirs ÉcoleDirecte (new/modifié/supprimé), purge D1 des tâches > 7 jours, déclenchement quotidien de l'updater à 02:00 | `ED_CLIENT`, `UPDATER`, `TIMETABLE`, `SCHOOL_DATA` |
+| `crons-client-worker` | Worker cron interne : purge D1 des tâches, maintenance et déclenchement quotidien de l'updater à 02:00 | `UPDATER`, `AI_CLIENT`, `TIMETABLE`, `SUBJECTS_DATA`, `settings` |
 | `ai-client-worker` | Modèles, analyse et historique IA | `AI_CLIENT` |
 
 Le Worker public de jeu `lumaquiz-client-worker` utilise le service interne `MAIN_CLIENT` pour accéder au quiz de son organisateur.
@@ -88,8 +88,14 @@ exister). Le cron quotidien de l'updater a été retiré de ce worker : il est
 désormais déclenché par `crons-client-worker` via `POST /api/internal/update-workers`
 (réponse `202` immédiate, déploiement en `ctx.waitUntil`).
 
+La mise à jour globale applique d'abord le schéma D1, puis déploie les workers,
+et enfin réconcilie les matières. Si la migration D1 échoue, les déploiements
+dépendants sont arrêtés pour éviter qu'un worker crée ou écrive une table
+incomplète. Le passage `homeworks` → `ed_homeworks` conserve ainsi les données
+de la table source avant le redémarrage du worker ED.
+
 La valeur `service` du binding doit correspondre au **nom du Worker déployé**
-(la clé JSON ou le champ `worker`). Les réglages du compte permettent de modifier les identifiants des fournisseurs autorisés via une liaison interne. Les mises à jour préservent les secrets privés nécessaires à chaque service.
+(la clé JSON ou le champ `worker`). Les réglages du compte permettent de modifier les secrets MEGA et les clés de fournisseurs IA autorisés via une liaison interne. ÉcoleDirecte est authentifié depuis l'appareil et ne requiert aucun secret dans les workers.
 
 ## Limites du Worker Free
 
@@ -128,3 +134,18 @@ exposée sur Internet.
 
 
 Le déclenchement manuel est désactivé sans secret UPDATER_TOKEN dédié (32 caractères minimum, généré aléatoirement). Le conserver dans les secrets du Worker et de l’environnement d’administration. Les appels automatiques passent par les liaisons de services SELF et UPDATER. Les routes de gestion des identifiants sont exclusivement internes.
+
+## Schéma D1 des comptes clients
+
+`src/database/schema.json` est le schéma déclaratif de référence, importé par
+`src/database/schema.ts`. Le synchroniseur crée les bases, tables, colonnes et
+index déclarés. Les index sont contrôlés par nom, colonnes et unicité ; une
+définition distante divergente est signalée sans suppression ni remplacement.
+La route de vérification renvoie `missing_indexes` et `mismatched_indexes`.
+
+Une entrée peut aussi déclarer `renamed_from` pour renommer une table. Si elle
+ajoute explicitement `drop_existing_for_rename: true`, le synchroniseur supprime
+la table cible existante, conserve les lignes de la table source renommée et
+retire uniquement les anciens index listés dans `drop_indexes_after_rename`.
+La déclaration `school_data.ed_homeworks` utilise cette procédure pour remplacer
+l’ancienne table vide et conserver les devoirs de `homeworks`.

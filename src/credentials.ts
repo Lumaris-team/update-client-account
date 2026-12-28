@@ -1,4 +1,4 @@
-// Managed external-account credentials (MEGA + ÉcoleDirecte + AI tokens).
+// Managed external-account credentials (MEGA + AI provider tokens).
 //
 // Secrets stay exactly where they already live: plain `secret_text`
 // bindings on the target workers — the same place `wrangler secret put`
@@ -22,7 +22,6 @@ const CLOUDFLARE_API = "https://api.cloudflare.com/client/v4";
 
 const MANAGED = {
   "mega-client-worker": ["MEGA_EMAIL", "MEGA_PASSWORD"],
-  "ed-client-worker": ["ED_USERNAME", "ED_PASSWORD"],
   "ai-client-worker": ["GEMINI_API_TOKEN", "GROQ_API_TOKEN", "OPENROUTER_API_TOKEN", "OPENAI_API_TOKEN", "ANTHROPIC_API_TOKEN"],
 };
 

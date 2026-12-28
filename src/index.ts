@@ -2,6 +2,7 @@ import { updateSingleWorker, auditWorkers, ensureDeclaredGateways, auditResource
 import { syncDatabases, verifyDatabases, schemaWorkItems } from "./database-updater.ts";
 import { syncSubjects } from "./subjects-sync.ts";
 import { handleCredentialsRoute } from "./credentials.ts";
+import { fanOutInDependencyOrder, fanoutFailure } from "./fanout.ts";
 import { logInfo, logWarn, logError, errMsg, job } from "./log.ts";
 
 // Syncing every D1 database inside a single Worker invocation exceeds the
@@ -29,7 +30,7 @@ async function manualUpdate(request, env) {
 }
 
 function mergeSyncReport(merged, body) {
-  for (const key of ["databases_created", "tables_created", "tables_renamed", "columns_added", "rows_inserted"]) {
+  for (const key of ["databases_created", "tables_created", "tables_renamed", "tables_replaced", "columns_added", "indexes_created", "rows_inserted"]) {
     if (Array.isArray(body[key])) merged[key].push(...body[key]);
   }
   if (Array.isArray(body.errors)) merged.errors.push(...body.errors);
@@ -47,7 +48,7 @@ function mergeSyncReport(merged, body) {
 }
 
 function mergeVerifyReport(merged, body) {
-  for (const key of ["missing_databases", "missing_tables", "missing_columns", "extra_columns"]) {
+  for (const key of ["missing_databases", "missing_tables", "missing_columns", "extra_columns", "missing_indexes", "mismatched_indexes"]) {
     if (Array.isArray(body[key])) merged[key].push(...body[key]);
   }
   if (Array.isArray(body.errors)) merged.errors.push(...body.errors);
@@ -72,11 +73,11 @@ async function chainedStorage(env, origin, { method = "POST", onlyDb = null, onl
   const merged: any = isVerify ? {
     chained: true, items: items.length,
     databases: [], missing_databases: [], missing_tables: [], missing_columns: [],
-    extra_columns: [], errors: [],
+    extra_columns: [], missing_indexes: [], mismatched_indexes: [], errors: [],
   } : {
     chained: true, items: items.length,
-    databases: [], databases_created: [], tables_created: [], tables_renamed: [],
-    columns_added: [], rows_inserted: [], errors: [],
+    databases: [], databases_created: [], tables_created: [], tables_renamed: [], tables_replaced: [],
+    columns_added: [], indexes_created: [], rows_inserted: [], errors: [],
   };
   // Group work by database: an unscoped run makes ONE self-call per database
   // (8 fetches) instead of one per table (37+) — each /storage/<db> child then
@@ -139,37 +140,33 @@ async function runAll(env, origin = null) {
   return results;
 }
 
-// One trigger → everything, in parallel. Each leg is a self-request through
+// One trigger → dependency-safe updates. Each leg is a self-request through
 // the SELF binding, so it runs in its own invocation with a fresh subrequest
-// budget; the parent only spends one subrequest per leg. Legs:
+// budget. D1 must finish before workers can create/write tables, and subject
+// reconciliation waits until worker deployment completes. Legs:
 //   /workers  — chained per-worker deploys (runAll)
 //   /storage  — chained per-table D1 schema sync
 //   /gateway  — AI gateways declared by the repos' wrangler files
 //   /subjects — ÉcoleDirecte subjects reconciliation
 async function fanOutAll(env, origin) {
-  const legs = [
-    ["/workers", "workers"],
-    ["/storage", "storage"],
-    ["/gateway", "ai_gateways"],
-    ["/subjects", "subjects"],
-  ];
-  const entries = await Promise.all(legs.map(async ([path, key]) => {
+  const runLeg = async (path, key) => {
     try {
       const res = await selfFetch(env, origin, path, "POST");
       const body: any = await res.json().catch(() => ({}));
       const value = res.ok ? body : { error: body?.error || `HTTP ${res.status}` };
-      if (value?.error) logWarn("update.fanout.leg_failed", { leg: key, error: value.error });
-      return [key, value];
+      const failure = fanoutFailure(value);
+      if (failure) logWarn("update.fanout.leg_failed", { leg: key, error: failure });
+      return value;
     } catch (error: any) {
       const message = error?.message || String(error);
       logWarn("update.fanout.leg_failed", { leg: key, error: message });
-      return [key, { error: message }];
+      return { error: message };
     }
-  }));
-  const report = Object.fromEntries(entries);
+  };
+  const report = await fanOutInDependencyOrder(runLeg);
   logInfo("update.fanout.done", {
-    legs: legs.length,
-    failed: Object.values(report).filter((v: any) => v?.error).length,
+    legs: Object.keys(report).length,
+    failed: Object.values(report).filter((value) => fanoutFailure(value) !== null).length,
   });
   return report;
 }
@@ -232,13 +229,14 @@ export default {
           return ok({ workers, storage, ai_gateways: resources.ai_gateways, checked_at: new Date().toISOString() });
         }
         if (method === "POST") {
-          // Fan-out: every leg self-dispatches into its own invocation —
-          // workers, D1 schema, AI gateways and subjects all run in parallel,
-          // each with a fresh subrequest budget.
+          // Dependency order: D1 schema first, worker deploys second, then
+          // subject reconciliation. Each leg runs in its own invocation.
           const report = await fanOutAll(env, url.origin);
           const errors = Object.entries(report)
-            .filter(([, v]: any) => v?.error)
-            .map(([k, v]: any) => `${k}: ${v.error}`);
+            .flatMap(([key, value]: any) => {
+              const failure = fanoutFailure(value);
+              return failure ? [`${key}: ${failure}`] : [];
+            });
           return ok({ ...report, errors });
         }
         return err("Method not allowed", 405);
@@ -321,14 +319,13 @@ export default {
             : Promise.reject(new Error("ED_CLIENT service binding is not configured"));
         try {
           const report = await syncSubjects({ ...cf, edFetch, apply: method === "POST" });
-          if (report?.error === "qcm_required") return err("ÉcoleDirecte requires the 2FA questionnaire — answer it once via the app, then retry", 409);
           if (report && report.ok === false) return err(report.error, 502);
           return ok(report);
         } catch (e: any) { return err(e.message, 500); }
       }
 
       // ---------- /credentials[/<worker>/<secret>] ----------
-      // Managed external-account secrets (MEGA_*, ED_*) — set/clear/status.
+      // Managed external-account secrets (MEGA_* and AI provider tokens).
       const credResp = await handleCredentialsRoute(url, method, request, env);
       if (credResp) return credResp;
 
@@ -370,9 +367,9 @@ export default {
       }
     }
 
-    // Additive D1 schema sync — internal-only, driven by src/database/schema.json.
-    // Can create databases/tables/columns, rename them, seed empty tables.
-    // It can never delete anything.
+    // Declarative D1 schema sync — internal-only, driven by schema.json.
+    // It only replaces a table when its schema explicitly sets
+    // drop_existing_for_rename together with renamed_from.
     if (url.pathname === "/api/database" || url.pathname === "/database") {
       if (!isInternal) return new Response("Not found", { status: 404 });
       if (method !== "POST" && method !== "GET") {
@@ -416,7 +413,7 @@ export default {
       });
     }
 
-    // Additive D1 schema sync as its own invocation — the worker redeploy pass
+    // D1 schema sync as its own invocation — the worker redeploy pass
     // spends the entire subrequest budget, so this cannot share runAll's.
     // Replies 202 and runs the chained /storage fan-out via ctx.waitUntil.
     if (url.pathname === "/api/internal/sync-databases") {
@@ -438,8 +435,8 @@ export default {
       });
     }
 
-    // EVERYTHING at once: workers + D1 schema + AI gateways + subjects, all
-    // fanned out as parallel self-requests (each leg = its own invocation).
+    // EVERYTHING at once: D1 schema first, then workers and their dependent
+    // subject reconciliation, with each leg in its own invocation.
     // Replies 202 and runs the whole pass via ctx.waitUntil.
     if (url.pathname === "/api/internal/all") {
       if (!isInternal) return new Response("Not found", { status: 404 });

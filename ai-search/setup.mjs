@@ -147,16 +147,15 @@ const Q_SCHOOL = `WITH docs AS (
   FROM ed_marks m
   UNION ALL
   SELECT
-    'hw-' || CAST(h.homework_id AS TEXT),
-    coalesce(h.ed_subject_name,'Devoir') || ' — ' || coalesce(h.body,''),
+    'hw-' || CAST(h.id_devoir AS TEXT),
+    coalesce(h.subject,'Devoir') || ' — ' || coalesce(h.title,''),
     'homework',
-    h.ed_subject_name,
-    CAST(h.homework_id AS TEXT),
+    h.subject,
+    CAST(h.id_devoir AS TEXT),
     substr(
-      'Matière: ' || coalesce(h.ed_subject_name,'') || char(10) ||
-      'Devoir: ' || coalesce(h.body,'') || char(10) ||
-      'Jour: ' || coalesce(h.day,'') || char(10) ||
-      'Rendu: ' || coalesce(h.give_day,'') || char(10) ||
+      'Matière: ' || coalesce(h.subject,'') || char(10) ||
+      'Devoir: ' || coalesce(h.title,'') || char(10) ||
+      'Jour: ' || coalesce(h.date,'') || char(10) ||
       'Fait: ' || coalesce(CAST(h.done AS TEXT),'') || char(10) ||
       'Interrogation: ' || coalesce(CAST(h.test AS TEXT),''),
       1, 8000
@@ -169,8 +168,8 @@ const INSTANCES = [
   { id: "lumaris-subjects", source: D1.subjects_data, query: Q_SUBJECTS },
   { id: "lumaris-learning", source: D1.learning, query: Q_LEARNING },
   { id: "lumaris-timetable", source: D1.timetable, query: Q_TIMETABLE },
-  // school_data (ed_marks / ed_homeworks) is currently EMPTY — instance
-  // creation requires at least one row. Re-add once marks exist:
+  // school_data (ed_marks / ed_homeworks) is provisioned by the ED sync; enable
+  // this namespace after the target account has the corresponding tables:
   // { id: "lumaris-school", source: D1.school_data, query: Q_SCHOOL },
 ];
 

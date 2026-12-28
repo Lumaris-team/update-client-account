@@ -1,12 +1,13 @@
 import schema from "./database/schema.ts";
 
-// Additive-only D1 reconciler driven by src/database/schema.json.
-// Capabilities: create databases, create tables, add columns,
+// Declarative D1 reconciler driven by src/database/schema.json.
+// Capabilities: create databases, create tables, add columns and indexes,
 // rename tables/columns, insert default_rows into empty tables,
 // ensure_rows: insert seed rows whose primary key is absent
 // (never overwrites existing rows).
-// It NEVER issues DROP, DELETE, UPDATE or ALTER … DROP — there is no
-// code path that can remove anything.
+// DROP TABLE is only allowed by an explicit drop_existing_for_rename schema
+// instruction, which preserves the renamed source table and replaces the
+// named legacy target. No other destructive SQL is generated.
 
 const CF_API = "https://api.cloudflare.com/client/v4";
 const IDENT = /^[A-Za-z_][A-Za-z0-9_-]*$/;
@@ -132,6 +133,58 @@ function validateType(type) {
   }
 }
 
+function normalizedIndexes(table, columns) {
+  if (table.indexes === undefined) return [];
+  if (!Array.isArray(table.indexes)) throw new Error(`Table ${table.name}: "indexes" doit être une liste`);
+  const declared = new Set(columns.map((col) => col.name));
+  for (const index of table.indexes) {
+    validateIdentifier(index?.name, "index");
+    if (!Array.isArray(index.columns) || index.columns.length === 0) {
+      throw new Error(`Index ${index.name}: au moins une colonne est requise`);
+    }
+    for (const column of index.columns) {
+      validateIdentifier(column, `colonne de l’index ${index.name}`);
+      if (!declared.has(column)) throw new Error(`Index ${index.name}: colonne ${column} absente du schéma de ${table.name}`);
+    }
+    if (index.unique !== undefined && typeof index.unique !== "boolean") {
+      throw new Error(`Index ${index.name}: "unique" doit être un booléen`);
+    }
+  }
+  return table.indexes;
+}
+
+async function tableIndexes(token, accountId, dbId, table) {
+  return d1Query(token, accountId, dbId,
+    `SELECT name, "unique" AS is_unique FROM pragma_index_list(?)`, [table]);
+}
+
+async function indexColumns(token, accountId, dbId, name) {
+  const rows = await d1Query(token, accountId, dbId,
+    `SELECT name FROM pragma_index_info(?) ORDER BY seqno`, [name]);
+  return rows.map((row) => row.name);
+}
+
+async function syncIndexes(token, accountId, dbId, table, indexes, entry, globalReport) {
+  for (const index of indexes) {
+    const live = (await tableIndexes(token, accountId, dbId, table.name))
+      .find((item) => item.name === index.name);
+    if (live) {
+      const liveColumns = await indexColumns(token, accountId, dbId, index.name);
+      const liveUnique = Number(live.is_unique) === 1;
+      if (liveUnique !== (index.unique === true) || liveColumns.join("\0") !== index.columns.join("\0")) {
+        entry.warnings.push(`index ${index.name}: définition distante différente (attendu ${index.unique ? "UNIQUE " : ""}(${index.columns.join(", ")}))`);
+      }
+      continue;
+    }
+    const columns = index.columns.map((column) => q(column)).join(", ");
+    const unique = index.unique === true ? "UNIQUE " : "";
+    await d1Query(token, accountId, dbId,
+      `CREATE ${unique}INDEX IF NOT EXISTS ${q(index.name)} ON ${q(table.name)} (${columns})`);
+    entry.indexes_created.push(index.name);
+    globalReport.indexes_created.push(`${table.name}.${index.name}`);
+  }
+}
+
 async function tableColumns(token, accountId, dbId, table) {
   // pragma_table_info returns [] for a missing table — doubles as an existence check.
   return d1Query(
@@ -147,6 +200,7 @@ async function tableExists(token, accountId, dbId, table) {
 async function syncTable(token, accountId, dbId, table, definitions, globalReport, dbReport) {
   validateIdentifier(table.name, "table");
   const columns = resolveColumns(table, definitions);
+  const indexes = normalizedIndexes(table, columns);
   for (const col of columns) {
     validateIdentifier(col.name, "colonne");
     validateType(col.type);
@@ -154,15 +208,46 @@ async function syncTable(token, accountId, dbId, table, definitions, globalRepor
   if (Array.isArray((table as any).primary_key)) {
     for (const pk of (table as any).primary_key) validateIdentifier(pk, "colonne PK");
   }
+  if ((table as any).drop_existing_for_rename === true) {
+    if (!table.renamed_from || table.renamed_from === table.name) {
+      throw new Error(`Table ${table.name}: drop_existing_for_rename requires a different renamed_from table`);
+    }
+    validateIdentifier(table.renamed_from, "table renommée");
+  }
+  const dropIndexesAfterRename = (table as any).drop_indexes_after_rename ?? [];
+  if (!Array.isArray(dropIndexesAfterRename)) {
+    throw new Error(`Table ${table.name}: drop_indexes_after_rename doit être une liste`);
+  }
+  for (const index of dropIndexesAfterRename) validateIdentifier(index, "index à renommer");
 
-  const entry = { name: table.name, created: false, columns_added: [], columns_renamed: [], table_renamed: false, rows_inserted: 0, warnings: [] };
+  const entry = { name: table.name, created: false, columns_added: [], columns_renamed: [], indexes_created: [], table_renamed: false, table_replaced: false, rows_inserted: 0, warnings: [] };
 
   // Single introspection call reused for existence + column diffing.
   let existing = await tableColumns(token, accountId, dbId, table.name);
   let existingNames = new Set(existing.map((r) => r.name));
 
-  // Rename path: old name exists, new doesn't → ALTER TABLE … RENAME TO.
-  if (table.renamed_from && existing.length === 0) {
+  // Explicit replacement path: keep the data in `renamed_from`, drop the
+  // stale target, then give the source the canonical target name.
+  if ((table as any).drop_existing_for_rename === true) {
+    validateIdentifier(table.renamed_from, "table renommée");
+    if (await tableExists(token, accountId, dbId, table.renamed_from)) {
+      if (existing.length > 0) {
+        await d1Query(token, accountId, dbId, `DROP TABLE ${q(table.name)}`);
+        entry.table_replaced = true;
+        globalReport.tables_replaced.push(table.name);
+      }
+      for (const index of dropIndexesAfterRename) {
+        await d1Query(token, accountId, dbId, `DROP INDEX IF EXISTS ${q(index)}`);
+      }
+      await d1Query(token, accountId, dbId,
+        `ALTER TABLE ${q(table.renamed_from)} RENAME TO ${q(table.name)}`);
+      entry.table_renamed = true;
+      globalReport.tables_renamed.push(`${table.renamed_from} → ${table.name}`);
+      existing = await tableColumns(token, accountId, dbId, table.name);
+      existingNames = new Set(existing.map((r) => r.name));
+    }
+  // Simple rename path: old name exists, new doesn't → ALTER TABLE … RENAME TO.
+  } else if (table.renamed_from && existing.length === 0) {
     validateIdentifier(table.renamed_from, "table renommée");
     if (await tableExists(token, accountId, dbId, table.renamed_from)) {
       await d1Query(token, accountId, dbId,
@@ -282,6 +367,8 @@ async function syncTable(token, accountId, dbId, table, definitions, globalRepor
     if (entry.rows_inserted) globalReport.rows_inserted.push(`${table.name}: ${entry.rows_inserted} (ensure_rows)`);
   }
 
+  await syncIndexes(token, accountId, dbId, table, indexes, entry, globalReport);
+
   dbReport.tables.push(entry);
 }
 
@@ -310,8 +397,8 @@ export async function syncDatabases({ token, accountId, onlyDb, onlyTable }: any
   const remote = await listDatabases(token, accountId);
   const byName = new Map(remote.map((db) => [db.name, db]));
   const report: any = {
-    databases: [], databases_created: [], tables_created: [], tables_renamed: [],
-    columns_added: [], rows_inserted: [], errors: [],
+    databases: [], databases_created: [], tables_created: [], tables_renamed: [], tables_replaced: [],
+    columns_added: [], indexes_created: [], rows_inserted: [], errors: [],
   };
 
   for (const dbSpec of schema.databases || []) {
@@ -350,7 +437,7 @@ export async function verifyDatabases({ token, accountId, onlyDb, onlyTable }: a
 
   const remote = await listDatabases(token, accountId);
   const byName = new Map(remote.map((db) => [db.name, db]));
-  const report: any = { databases: [], missing_databases: [], missing_tables: [], missing_columns: [], extra_columns: [], missing_rows: [], errors: [] };
+  const report: any = { databases: [], missing_databases: [], missing_tables: [], missing_columns: [], extra_columns: [], missing_indexes: [], mismatched_indexes: [], missing_rows: [], errors: [] };
 
   for (const dbSpec of schema.databases || []) {
     if (onlyDb && dbSpec.name !== onlyDb) continue;
@@ -367,7 +454,7 @@ export async function verifyDatabases({ token, accountId, onlyDb, onlyTable }: a
       dbReport.exists = true;
       for (const table of dbSpec.tables || []) {
         if (onlyTable && table.name !== onlyTable) continue;
-        const tReport: any = { name: table.name, exists: false, missing_columns: [], extra_columns: [], warnings: [] };
+        const tReport: any = { name: table.name, exists: false, missing_columns: [], extra_columns: [], missing_indexes: [], mismatched_indexes: [], warnings: [] };
         dbReport.tables.push(tReport);
         try {
           const columns = resolveColumns(table, schema.definitions);
@@ -392,6 +479,21 @@ export async function verifyDatabases({ token, accountId, onlyDb, onlyTable }: a
             if (!schemaNames.has(name)) {
               tReport.extra_columns.push(name);
               report.extra_columns.push(`${dbSpec.name}.${table.name}.${name}`);
+            }
+          }
+
+          for (const index of normalizedIndexes(table, columns)) {
+            const live = (await tableIndexes(token, accountId, db.uuid, table.name))
+              .find((item) => item.name === index.name);
+            if (!live) {
+              tReport.missing_indexes.push(index.name);
+              report.missing_indexes.push(`${dbSpec.name}.${table.name}.${index.name}`);
+              continue;
+            }
+            const liveColumns = await indexColumns(token, accountId, db.uuid, index.name);
+            if (Number(live.is_unique) !== Number(index.unique === true) || liveColumns.join("\0") !== index.columns.join("\0")) {
+              tReport.mismatched_indexes.push(index.name);
+              report.mismatched_indexes.push(`${dbSpec.name}.${table.name}.${index.name}`);
             }
           }
 

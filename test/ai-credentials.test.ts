@@ -28,3 +28,10 @@ test("provider secrets stay write-only and scoped to the AI worker", async () =>
     assert.deepEqual((await credentialsStatus(config)).credentials[worker][name],{set:false});
   }
 });
+
+test("the updater can no longer store or report ÉcoleDirecte login secrets", async () => {
+  const config = { accountId:"test", token:"example", fetchImpl:async () => Response.json({success:true,result:[]}) };
+  await assert.rejects(setCredential({...config,worker:"ed-client-worker",name:"ED_USERNAME",value:"private"}));
+  const status = await credentialsStatus(config);
+  assert.equal(status.credentials["ed-client-worker"],undefined);
+});

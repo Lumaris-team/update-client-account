@@ -1,6 +1,6 @@
 export default {
   "version": 1,
-  "description": "Schéma déclaratif de toutes les bases D1 du projet Lumaris. Appliqué par update-client-account via /api/database. ADDITIF UNIQUEMENT : le synchroniseur peut créer des bases, tables et colonnes, renommer des tables/colonnes, et insérer des lignes par défaut dans les tables vides — il ne peut jamais rien supprimer.",
+  "description": "Schéma déclaratif des bases D1 Lumaris. Le synchroniseur ajoute la structure déclarée; un remplacement de table n’est effectué que lorsqu’une entrée demande explicitement drop_existing_for_rename avec renamed_from.",
   "conventions": {
     "columns[].nullable": "true si la colonne accepte NULL",
     "columns[].default": "valeur littérale utilisée quand nullable=false (ou pour tout DEFAULT)",
@@ -10,7 +10,10 @@ export default {
     "tables[].renamed_from": "ancien nom de table — déclenche ALTER TABLE RENAME TO",
     "tables[].default_rows": "liste de lignes (tableaux de valeurs dans l'ordre des colonnes), insérées uniquement si la table est vide",
     "tables[].ensure_rows": "liste de lignes (objets {colonne: valeur}) insérées uniquement si leur clé primaire est absente — vérifié à chaque sync, jamais d'écrasement",
-    "type": "vide = colonne sans type déclaré (affinité BLOB), comme dans le schéma d'origine"
+    "type": "vide = colonne sans type déclaré (affinité BLOB), comme dans le schéma d'origine",
+    "tables[].indexes": "index déclaratif {name, columns, unique?} — créé si absent et vérifié à chaque synchronisation",
+    "tables[].drop_existing_for_rename": "si true avec renamed_from, supprime la table cible existante puis renomme la source; les données de la source sont conservées",
+    "tables[].drop_indexes_after_rename": "index anciens à supprimer après le renommage explicite d’une table"
   },
   "definitions": {
     "email_columns": [
@@ -1676,6 +1679,15 @@ export default {
               "type": "TEXT",
               "nullable": true
             }
+          ],
+          "indexes": [
+            {
+              "name": "uq_subjects_subject_id",
+              "columns": [
+                "subject_id"
+              ],
+              "unique": true
+            }
           ]
         },
         {
@@ -1869,6 +1881,22 @@ export default {
               "nullable": true,
               "default": 0
             }
+          ],
+          "indexes": [
+            {
+              "name": "uq_chapters_lesson_id",
+              "columns": [
+                "lesson_id"
+              ],
+              "unique": true
+            },
+            {
+              "name": "idx_chapters_subject_lesson",
+              "columns": [
+                "subject_id",
+                "lesson_id"
+              ]
+            }
           ]
         },
         {
@@ -1908,6 +1936,23 @@ export default {
               "name": "updated_at",
               "type": "TEXT",
               "nullable": true
+            }
+          ],
+          "indexes": [
+            {
+              "name": "uq_generation_jobs_job_id",
+              "columns": [
+                "job_id"
+              ],
+              "unique": true
+            },
+            {
+              "name": "idx_generation_jobs_lesson_status",
+              "columns": [
+                "lesson_id",
+                "status",
+                "updated_at"
+              ]
             }
           ]
         },
@@ -2107,6 +2152,23 @@ export default {
               "type": "TEXT",
               "nullable": true
             }
+          ],
+          "indexes": [
+            {
+              "name": "uq_trash_chapters_lesson_id",
+              "columns": [
+                "lesson_id"
+              ],
+              "unique": true
+            },
+            {
+              "name": "idx_trash_chapters_subject_trashed",
+              "columns": [
+                "subject_id",
+                "trashed_at",
+                "lesson_id"
+              ]
+            }
           ]
         }
       ]
@@ -2115,66 +2177,6 @@ export default {
       "name": "school_data",
       "id": "6261427c-8962-4c0c-91e0-cb667e8f5f13",
       "tables": [
-        {
-          "name": "ed_homeworks",
-          "columns": [
-            {
-              "name": "homework_id",
-              "type": "INT",
-              "nullable": false
-            },
-            {
-              "name": "ed_homework_id",
-              "type": "INT",
-              "nullable": false
-            },
-            {
-              "name": "body",
-              "type": "TEXT",
-              "nullable": true
-            },
-            {
-              "name": "linked_task_id",
-              "type": "INT",
-              "nullable": true
-            },
-            {
-              "name": "ed_subject_id",
-              "type": "INT",
-              "nullable": false
-            },
-            {
-              "name": "ed_subject_code",
-              "type": "TEXT",
-              "nullable": true
-            },
-            {
-              "name": "ed_subject_name",
-              "type": "TEXT",
-              "nullable": false
-            },
-            {
-              "name": "day",
-              "type": "DATE",
-              "nullable": false
-            },
-            {
-              "name": "done",
-              "type": "BOOLEAN",
-              "nullable": false
-            },
-            {
-              "name": "test",
-              "type": "BOOLEAN",
-              "nullable": false
-            },
-            {
-              "name": "give_day",
-              "type": "DATE",
-              "nullable": true
-            }
-          ]
-        },
         {
           "name": "ed_marks",
           "columns": [
@@ -2266,37 +2268,6 @@ export default {
           ]
         },
         {
-          "name": "ed_imports",
-          "columns": [
-            {
-              "name": "id",
-              "type": "INTEGER",
-              "nullable": true,
-              "primary_key": true
-            },
-            {
-              "name": "kind",
-              "type": "TEXT",
-              "nullable": false
-            },
-            {
-              "name": "eleve_id",
-              "type": "INTEGER",
-              "nullable": true
-            },
-            {
-              "name": "payload",
-              "type": "TEXT",
-              "nullable": false
-            },
-            {
-              "name": "created_at",
-              "type": "TEXT",
-              "nullable": false
-            }
-          ]
-        },
-        {
           "name": "ed_timetable",
           "columns": [
             {
@@ -2318,7 +2289,13 @@ export default {
           ]
         },
         {
-          "name": "homeworks",
+          "name": "ed_homeworks",
+          "renamed_from": "homeworks",
+          "drop_existing_for_rename": true,
+          "drop_indexes_after_rename": [
+            "idx_homeworks_deleted",
+            "idx_homeworks_date"
+          ],
           "columns": [
             {
               "name": "id_devoir",
@@ -2383,6 +2360,31 @@ export default {
               "name": "raw",
               "type": "TEXT",
               "nullable": true
+            },
+            {
+              "name": "content_signature",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "prev_raw",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "task_change_sig",
+              "type": "TEXT",
+              "nullable": true
+            }
+          ],
+          "indexes": [
+            {
+              "name": "idx_ed_homeworks_deleted",
+              "columns": ["deleted"]
+            },
+            {
+              "name": "idx_ed_homeworks_date",
+              "columns": ["date"]
             }
           ]
         }
@@ -2756,6 +2758,35 @@ export default {
               "type": "INTEGER",
               "nullable": true
             }
+          ],
+          "indexes": [
+            {
+              "name": "idx_learning_sessions_chapter_status",
+              "columns": [
+                "chapter_id",
+                "status",
+                "created_at"
+              ]
+            },
+            {
+              "name": "idx_learning_sessions_resume_lookup",
+              "columns": [
+                "chapter_id",
+                "activity_type",
+                "method",
+                "status",
+                "updated_at"
+              ]
+            },
+            {
+              "name": "idx_learning_sessions_recent_scores",
+              "columns": [
+                "chapter_id",
+                "status",
+                "saved_at",
+                "activity_type"
+              ]
+            }
           ]
         },
         {
@@ -2828,6 +2859,15 @@ export default {
               "name": "created_at",
               "type": "TEXT",
               "nullable": false
+            }
+          ],
+          "indexes": [
+            {
+              "name": "idx_learning_session_events_session",
+              "columns": [
+                "session_id",
+                "step_index"
+              ]
             }
           ]
         }
