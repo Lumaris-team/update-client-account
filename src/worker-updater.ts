@@ -683,7 +683,7 @@ export async function ensureVectorizeIndexes(wrangler, target, token, fetchImpl)
   const headers = { ...cloudflareHeaders(token), "Content-Type": "application/json" };
   const base = `${CLOUDFLARE_API}/accounts/${target.accountId}/vectorize/v2/indexes`;
   const listed = await requestJson(base, { headers }, fetchImpl);
-  const existing = new Map((listed.result || []).map((item) => [item.name, item]));
+  const existing = new Map<string, any>((listed.result || []).map((item: any) => [item.name, item]));
   for (const binding of bindings) {
     if (!binding.index_name || !/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(binding.index_name)) {
       throw new Error(`Vectorize binding '${binding.binding || "?"}' needs a valid index_name`);
