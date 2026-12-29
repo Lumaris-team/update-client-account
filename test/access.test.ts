@@ -3,39 +3,16 @@ import assert from "node:assert/strict";
 import updater from "../src/index.ts";
 import {workerMetadata} from "../src/worker-updater.ts";
 
-test("public administration needs the dedicated bearer token and keeps internal routes private", async()=>{
-  const env = {UPDATER_TOKEN:"fixture".repeat(6)};
-  for(const path of ["/all","/workers","/storage","/gateway","/subjects","/api/update-workers"]) {
-    const res = await updater.fetch(new Request("https://account.test"+path,{method:"POST"}),env,{});
-    assert.equal(res.status,404);
-    assert.equal(res.headers.has("access-control-allow-origin"),false);
+test("every public updater route stays closed, even with an old bearer token", async()=>{
+  const env = {UPDATER_TOKEN:"legacy-fixture".repeat(4), CONFIGURATION:"{}"};
+  for(const path of ["/all","/workers","/storage","/gateway","/subjects","/resources","/database","/api/database","/api/update-workers","/api/internal/all"]) {
+    for (const headers of [{}, {Authorization:"Bearer "+env.UPDATER_TOKEN}]) {
+      const req = new Request("https://account.test"+path,{method:"POST",headers});
+      const res = await updater.fetch(req,env,{});
+      assert.equal(res.status,404,`${path} must not be public`);
+      assert.equal(res.headers.has("access-control-allow-origin"),false);
+    }
   }
-  for(const path of ["/credentials","/api/internal/all","/api/internal/sync-databases"]) {
-    const req = new Request("https://account.test"+path,{method:"POST",headers:{Authorization:"Bearer "+env.UPDATER_TOKEN}});
-    assert.equal((await updater.fetch(req,env,{})).status,404);
-  }
-});
-
-test("a valid bearer token dispatches public worker routes but Origin requests stay closed", async()=>{
-  const env = {UPDATER_TOKEN:"fixture".repeat(6), CONFIGURATION:"{}"};
-  for (const method of ["GET","POST"]) {
-    const req = new Request("https://account.test/workers",{
-      method,
-      headers:{Authorization:"Bearer "+env.UPDATER_TOKEN},
-    });
-    const res = await updater.fetch(req,env,{});
-    assert.equal(res.status,200);
-    assert.deepEqual(await res.json(),[]);
-  }
-  const withOrigin = new Request("https://account.test/workers",{
-    headers:{Authorization:"Bearer "+env.UPDATER_TOKEN,Origin:"https://lumaris.fr"},
-  });
-  assert.equal((await updater.fetch(withOrigin,env,{})).status,404);
-  const wrongMethod = new Request("https://account.test/workers",{
-    method:"DELETE",
-    headers:{Authorization:"Bearer "+env.UPDATER_TOKEN},
-  });
-  assert.equal((await updater.fetch(wrongMethod,env,{})).status,404);
 });
 
 test("the internal deployment trigger awaits its report instead of running past waitUntil", async () => {
@@ -59,7 +36,7 @@ test("the internal deployment trigger awaits its report instead of running past 
   const body = await response.json();
   assert.equal(response.status, 200);
   assert.equal(body.completed, true);
-  assert.equal(legs, 4);
+  assert.equal(legs, 3);
   assert.equal(waitUntilCalls, 0);
 });
 test("only the authentication worker inherits an existing private signing key",()=>{

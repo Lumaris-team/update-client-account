@@ -13,7 +13,8 @@
     "type": "vide = colonne sans type déclaré (affinité BLOB), comme dans le schéma d'origine",
     "tables[].indexes": "index déclaratif {name, columns, unique?} — créé si absent et vérifié à chaque synchronisation",
     "tables[].drop_existing_for_rename": "si true avec renamed_from, supprime la table cible existante puis renomme la source; les données de la source sont conservées",
-    "tables[].drop_indexes_after_rename": "index anciens à supprimer après le renommage explicite d’une table"
+    "tables[].drop_indexes_after_rename": "index anciens à supprimer après le renommage explicite d’une table",
+    "workspace_prefs.setting": "clés de préférences JSON par compte; site.navbar.order stocke une liste d’identifiants de pages dans workspace_prefs.value, avec workspace et all obligatoires et workspace/all/luma par défaut"
   },
   "definitions": {
     "email_columns": [
@@ -1690,6 +1691,11 @@
               "name": "exam_templates",
               "type": "TEXT",
               "nullable": true
+            },
+            {
+              "name": "error_log",
+              "type": "TEXT",
+              "nullable": true
             }
           ],
           "indexes": [
@@ -2404,6 +2410,27 @@
               "columns": [
                 "date"
               ]
+            }
+          ]
+        },
+        {
+          "name": "ed_homework_sync_queue",
+          "columns": [
+            {
+              "name": "id_devoir",
+              "type": "TEXT",
+              "nullable": false,
+              "primary_key": true
+            },
+            {
+              "name": "done",
+              "type": "INTEGER",
+              "nullable": false
+            },
+            {
+              "name": "updated_at",
+              "type": "TEXT",
+              "nullable": false
             }
           ]
         }

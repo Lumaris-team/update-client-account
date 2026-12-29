@@ -319,6 +319,17 @@ export function workerMetadata(target: any, wrangler: any, assetToken?: any, set
       secret_name: binding.secret_name,
     });
   }
+  for (const binding of wrangler.queues?.producers || []) {
+    if (!binding.binding || !binding.queue) {
+      throw new Error("Every queue producer binding needs binding and queue");
+    }
+    bindings.push({
+      name: binding.binding,
+      type: "queue",
+      queue_name: binding.queue,
+      ...(binding.delivery_delay ? { delivery_delay: binding.delivery_delay } : {}),
+    });
+  }
   for (const binding of wrangler.services || []) {
     if (!binding.binding || !binding.service) {
       throw new Error("Every service binding needs binding and service");
@@ -765,6 +776,76 @@ async function ensureAiGateways(wrangler, target, token, fetchImpl) {
   return wrangler;
 }
 
+// Queues are account resources referenced by wrangler queues.producers /
+// queues.consumers. Create any missing queue before the script upload so
+// producer bindings never point at a nonexistent queue (same pattern as
+// resolveD1Bindings creating missing databases).
+export async function ensureQueues(wrangler, target, token, fetchImpl) {
+  const names = new Set<string>();
+  for (const producer of wrangler.queues?.producers || []) {
+    if (producer?.queue) names.add(String(producer.queue));
+  }
+  for (const consumer of wrangler.queues?.consumers || []) {
+    if (consumer?.queue) names.add(String(consumer.queue));
+  }
+  if (!names.size) return wrangler;
+  const headers = { ...cloudflareHeaders(token), "Content-Type": "application/json" };
+  const base = `${CLOUDFLARE_API}/accounts/${target.accountId}/queues`;
+  const listed = await requestJson(`${base}?per_page=100`, { headers }, fetchImpl);
+  const existing = new Set<string>((listed.result || []).map((queue: any) => queue.queue_name));
+  for (const name of names) {
+    if (existing.has(name)) continue;
+    await requestJson(base, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ queue_name: name }),
+    }, fetchImpl);
+    existing.add(name);
+  }
+  return wrangler;
+}
+
+// Registers this worker as consumer of each declared queue. Mirrors wrangler's
+// updateQueueConsumers: POST creates the consumer, PUT updates the existing
+// one for the same script. Runs after the script upload so script_name is valid.
+async function syncQueueConsumers(target, wrangler, token, fetchImpl) {
+  const consumers = wrangler.queues?.consumers || [];
+  if (!consumers.length) return;
+  const headers = { ...cloudflareHeaders(token), "Content-Type": "application/json" };
+  const base = `${CLOUDFLARE_API}/accounts/${target.accountId}/queues`;
+  for (const consumer of consumers) {
+    if (!consumer?.queue) continue;
+    const found = await requestJson(`${base}?name=${encodeURIComponent(consumer.queue)}&per_page=10`, { headers }, fetchImpl);
+    const queue = (found.result || [])[0];
+    if (!queue?.queue_id) throw new Error(`Queue '${consumer.queue}' was not found for ${target.worker}`);
+    const body = {
+      type: "worker",
+      dead_letter_queue: consumer.dead_letter_queue,
+      script_name: target.worker,
+      settings: {
+        batch_size: consumer.max_batch_size,
+        max_retries: consumer.max_retries,
+        max_wait_time_ms: consumer.max_batch_timeout !== undefined ? consumer.max_batch_timeout * 1000 : undefined,
+        max_concurrency: consumer.max_concurrency,
+        retry_delay: consumer.retry_delay,
+      },
+    };
+    const detail = await requestJson(`${base}/${queue.queue_id}`, { headers }, fetchImpl);
+    const existing = (detail.result?.consumers || []).find(
+      (entry: any) => entry?.type === "worker" && (entry?.script === target.worker || entry?.service === target.worker)
+    );
+    if (existing?.consumer_id) {
+      await requestJson(`${base}/${queue.queue_id}/consumers/${existing.consumer_id}`, {
+        method: "PUT", headers, body: JSON.stringify(body),
+      }, fetchImpl);
+    } else {
+      await requestJson(`${base}/${queue.queue_id}/consumers`, {
+        method: "POST", headers, body: JSON.stringify(body),
+      }, fetchImpl);
+    }
+  }
+}
+
 function base64(bytes) {
   let encoded = "";
   const chunkSize = 0x8000;
@@ -923,6 +1004,7 @@ export async function updateWorker(
   repository.wrangler = await resolveSecretStoreBindings(repository.wrangler, target, token, fetchImpl);
   repository.wrangler = await injectStoreSecrets(repository.wrangler, target, token, fetchImpl);
   repository.wrangler = await ensureAiGateways(repository.wrangler, target, token, fetchImpl);
+  repository.wrangler = await ensureQueues(repository.wrangler, target, token, fetchImpl);
   // The issuer alone signs and verifies access tokens. Rotate historical
   // plain-text bindings on migration, then inherit the write-only secret.
   if (target.worker === "authentication-client-worker" &&
@@ -969,6 +1051,7 @@ export async function updateWorker(
     fetchImpl
   );
   await syncWorkerSubdomain(target, repository.wrangler, token, fetchImpl);
+  await syncQueueConsumers(target, repository.wrangler, token, fetchImpl);
   return {
     name: target.name,
     status: existed ? "updated" : "created",

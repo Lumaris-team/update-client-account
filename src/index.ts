@@ -1,6 +1,6 @@
 import { updateSingleWorker, auditWorkers, ensureDeclaredGateways, auditResources, parseConfiguration } from "./worker-updater.ts";
 import { syncDatabases, verifyDatabases, schemaWorkItems } from "./database-updater.ts";
-import { syncSubjects } from "./subjects-sync.ts";
+import { inspectSubjectLinks } from "./subjects-sync.ts";
 import { handleCredentialsRoute } from "./credentials.ts";
 import { fanOutInDependencyOrder, fanoutFailure } from "./fanout.ts";
 import { workerRequestAnalytics } from "./worker-analytics.ts";
@@ -14,32 +14,6 @@ import { logInfo, logWarn, logError, errMsg, job } from "./log.ts";
 function selfFetch(env, _origin, path, method) {
   if (!env.SELF?.fetch) throw new Error("SELF binding required");
   return env.SELF.fetch(`https://update-client-account${path}`, { method });
-}
-
-// Never accept a Cloudflare management credential as a deployment trigger.
-async function manualUpdate(request, env) {
-  const token = env.UPDATER_TOKEN;
-  if (typeof token !== "string" || token.length < 32 || token === env.CLOUDFLARE_ACCOUNT_TOKEN ||
-      !["GET", "POST"].includes(request.method) || request.headers.has("Origin")) return false;
-  const auth = request.headers.get("Authorization");
-  if (!auth || auth.length > 1024) return false;
-  const digest = async text => new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
-  const [a,b] = await Promise.all([digest(auth), digest("Bearer " + token)]);
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
-  return diff === 0;
-}
-
-function publicAdminRoute(path, method) {
-  if (path === "/api/update-workers") return method === "POST";
-  const identifier = "[A-Za-z0-9_-]+";
-  if (path === "/all" || path === "/subjects") return method === "GET" || method === "POST";
-  if (new RegExp(`^/workers(?:/${identifier})?$`).test(path)) return method === "GET" || method === "POST";
-  if (new RegExp(`^/storage(?:/${identifier}){0,2}$`).test(path)) return method === "GET" || method === "POST";
-  if (new RegExp(`^/gateway(?:/${identifier})?$`).test(path)) return method === "GET" || method === "POST";
-  if (/^\/resources(?:\/(?:subdomain|kv|r2|vectorize|secrets_store|workflows|queues|ai_gateways))?$/.test(path)) return method === "GET";
-  if (path === "/api/database" || path === "/database") return method === "POST";
-  return false;
 }
 
 function mergeSyncReport(merged, body) {
@@ -154,12 +128,10 @@ async function runAll(env, origin = null) {
 
 // One trigger → dependency-safe updates. Each leg is a self-request through
 // the SELF binding, so it runs in its own invocation with a fresh subrequest
-// budget. D1 must finish before workers can create/write tables, and subject
-// reconciliation waits until worker deployment completes. Legs:
+// budget. D1 must finish before workers can create/write tables. Legs:
 //   /workers  — chained per-worker deploys (runAll)
 //   /storage  — chained per-table D1 schema sync
 //   /gateway  — AI gateways declared by the repos' wrangler files
-//   /subjects — ÉcoleDirecte subjects reconciliation
 async function fanOutAll(env, origin) {
   const runLeg = async (path, key) => {
     try {
@@ -189,22 +161,8 @@ export default {
     const method = request.method;
     const corsHeaders = { "Content-Type":"application/json", "Cache-Control":"no-store", "X-Content-Type-Options":"nosniff" };
     const isInternal = ["https://updater.internal","https://update-client-account"].includes(url.origin);
-    const manualAdmin = !isInternal && url.protocol === "https:" && publicAdminRoute(url.pathname, method)
-      ? await manualUpdate(request, env)
-      : false;
     if (!isInternal) {
-      if (!manualAdmin) {
-        return new Response(null, {status:404, headers:corsHeaders});
-      }
-      if (url.pathname === "/api/update-workers") {
-        try {
-          const results = await runAll(env,url.origin);
-          const completed = results.every(r => r?.status !== "error");
-          return Response.json({completed}, {status:completed ? 200 : 502, headers:corsHeaders});
-        } catch {
-          return Response.json({completed:false}, {status:502, headers:corsHeaders});
-        }
-      }
+      return new Response(null, {status:404, headers:corsHeaders});
     }
 
     // =========================
@@ -229,7 +187,7 @@ export default {
     const ok = (body, status = 200) =>
       new Response(JSON.stringify(body), { status, headers: corsHeaders });
 
-    if (isInternal || manualAdmin) {
+    if (isInternal) {
       const seg = url.pathname.split("/").filter(Boolean).map(decodeURIComponent);
       const [root, a, b] = seg;
 
@@ -246,8 +204,9 @@ export default {
           return ok({ workers, storage, ai_gateways: resources.ai_gateways, checked_at: new Date().toISOString() });
         }
         if (method === "POST") {
-          // Dependency order: D1 schema first, worker deploys second, then
-          // subject reconciliation. Each leg runs in its own invocation.
+          // Dependency order: D1 schema first, worker deploys second. Each
+          // leg runs in its own invocation. User subjects are never reconciled
+          // from ÉcoleDirecte during a deployment.
           const report = await fanOutAll(env, url.origin);
           const errors = Object.entries(report)
             .flatMap(([key, value]: any) => {
@@ -328,22 +287,23 @@ export default {
 
       // ---------- /analytics/workers-requests ----------
       // Account-wide request counts stay behind the internal service binding.
-      // The public updater routes never expose Cloudflare analytics credentials.
+      // Analytics are exposed only through internal service bindings.
       if (root === "analytics" && a === "workers-requests" && seg.length === 2) {
         if (method !== "GET") return err("Method not allowed", 405);
         return ok(await workerRequestAnalytics(env));
       }
 
       // ---------- /subjects ----------
-      // Reconcile the local `subjects` table with ÉcoleDirecte matières.
-      // GET = dry-run preview, POST = apply (fill empty fields + insert missing).
+      // Read-only preview of possible links. ED never creates or modifies
+      // user-defined Lumaris subjects through the updater.
       if (root === "subjects" && seg.length === 1) {
+        if (method !== "GET") return err("Method not allowed", 405);
         const edFetch = (path: string) =>
           env.ED_CLIENT
             ? env.ED_CLIENT.fetch(`https://ed.internal${path}`)
             : Promise.reject(new Error("ED_CLIENT service binding is not configured"));
         try {
-          const report = await syncSubjects({ ...cf, edFetch, apply: method === "POST" });
+          const report = await inspectSubjectLinks({ ...cf, edFetch });
           if (report && report.ok === false) return err(report.error, 502);
           return ok(report);
         } catch (e: any) { return err(e.message, 500); }
@@ -366,7 +326,6 @@ export default {
     }
 
     if (url.pathname === "/api/update-workers") {
-      if (!isInternal) return new Response("Not found", { status: 404 });
       if (method !== "POST") {
         return new Response(JSON.stringify({ error: "Method not allowed" }), {
           status: 405,
@@ -398,7 +357,7 @@ export default {
     // It only replaces a table when its schema explicitly sets
     // drop_existing_for_rename together with renamed_from.
     if (url.pathname === "/api/database" || url.pathname === "/database") {
-      if (!isInternal && !manualAdmin) return new Response("Not found", { status: 404 });
+      if (!isInternal) return new Response("Not found", { status: 404 });
       if (method !== "POST" && method !== "GET") {
         return new Response(JSON.stringify({ error: "Method not allowed" }), {
           status: 405,
@@ -536,6 +495,31 @@ export default {
       return env.ASSETS.fetch(new Request(assetUrl, request));
     }
     return env.ASSETS.fetch(request)
+  },
+
+  // Queue consumer — crons-client-worker enqueues {job:"all"} for the daily
+  // deploy pass. Runs as a queue consumer (not an HTTP request) so client
+  // traffic always takes precedence; failures retry via the queue.
+  async queue(batch, env) {
+    for (const message of batch.messages) {
+      const body: any = message.body;
+      if (body?.job !== "all") {
+        message.ack();
+        continue;
+      }
+      try {
+        const report = await job("queue-fanout", () => fanOutAll(env, null));
+        const failures = Object.values(report).filter((value) => fanoutFailure(value) !== null);
+        logInfo("update.queue.done", { failed: failures.length });
+        if (failures.length) {
+          logWarn("update.queue.partial_failure", { failed: failures.length });
+        }
+        message.ack();
+      } catch (error) {
+        logError("update.queue.failed", { error: errMsg(error) });
+        message.retry();
+      }
+    }
   },
 
   async scheduled(controller, env) {

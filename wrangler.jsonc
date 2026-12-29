@@ -4,7 +4,7 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-07-19",
   "preview_urls": false,
-  "workers_dev": true,
+  "workers_dev": false,
   "compatibility_flags": ["nodejs_compat"],
 
   "vars": {
@@ -12,11 +12,10 @@
   },
 
   // No cron here — the daily redeploy is triggered at 02:00 by the
-  // `crons-client-worker` through the UPDATER service binding
-  // (POST /api/internal/all).
+  // `crons-client-worker` through the "lumaris-cron-updater" queue below.
 
   // Internal service bindings — ED_CLIENT gives /subjects access to the
-  // ÉcoleDirecte matière list; UPDATER is bound by crons-client-worker.
+  // ÉcoleDirecte matière list.
   "services": [
     {
       "binding": "ED_CLIENT",
@@ -33,6 +32,19 @@
     "run_worker_first": true,
     "directory": "./src/frontend",
     "binding": "ASSETS"
+  },
+
+  // Queue consumer — crons-client-worker enqueues the daily deploy pass;
+  // it runs here as a queue consumer so client traffic stays first.
+  "queues": {
+    "consumers": [
+      {
+        "queue": "lumaris-cron-updater",
+        "max_batch_size": 1,
+        "max_retries": 2,
+        "max_concurrency": 1
+      }
+    ]
   },
 
   // Observability

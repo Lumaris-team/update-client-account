@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { fanOutInDependencyOrder, fanoutFailure } from "../src/fanout.ts";
 
-test("D1 sync finishes before worker deploy and subject reconciliation", async () => {
+test("D1 sync finishes before worker deployment without changing user subjects", async () => {
   const calls: string[] = [];
   const report = await fanOutInDependencyOrder(async (path) => {
     calls.push(`${path}:start`);
@@ -13,8 +13,8 @@ test("D1 sync finishes before worker deploy and subject reconciliation", async (
 
   assert.deepEqual(calls.slice(0, 2), ["/storage:start", "/storage:end"]);
   assert.ok(calls.indexOf("/workers:start") > calls.indexOf("/storage:end"));
-  assert.ok(calls.indexOf("/subjects:start") > calls.indexOf("/workers:end"));
-  assert.deepEqual(Object.keys(report), ["storage", "ai_gateways", "workers", "subjects"]);
+  assert.deepEqual(calls.filter((entry) => entry.endsWith(":start")).map((entry) => entry.slice(0, -6)), ["/storage", "/gateway", "/workers"]);
+  assert.deepEqual(Object.keys(report), ["storage", "ai_gateways", "workers"]);
 });
 
 test("worker deployment is skipped if D1 schema sync fails", async () => {
@@ -26,11 +26,11 @@ test("worker deployment is skipped if D1 schema sync fails", async () => {
 
   assert.deepEqual(calls, ["/storage", "/gateway"]);
   assert.match(report.workers.error, /D1 schema sync failed/);
-  assert.match(report.subjects.error, /D1 schema sync failed/);
+  assert.equal(report.subjects, undefined);
   assert.match(fanoutFailure(report.storage) || "", /school_data: failed/);
 });
 
-test("subject reconciliation is skipped after a worker deployment failure", async () => {
+test("failed worker deployment ends the fanout without a subject reconciliation", async () => {
   const calls: string[] = [];
   const report = await fanOutInDependencyOrder(async (path) => {
     calls.push(path);
@@ -38,5 +38,5 @@ test("subject reconciliation is skipped after a worker deployment failure", asyn
   });
 
   assert.deepEqual(calls, ["/storage", "/gateway", "/workers"]);
-  assert.match(report.subjects.error, /worker deployment failed/);
+  assert.equal(report.subjects, undefined);
 });

@@ -120,31 +120,18 @@ Les secrets ne sont jamais lus
 depuis GitHub : ils doivent être fournis séparément comme bindings Cloudflare.
 
 Les routes personnalisées de domaine ne sont pas créées par cet updater. Il
-active le sous-domaine `workers.dev` du compte via l'API Cloudflare et renvoie
-l'URL dans `workersDevUrl`, au format
+gère le sous-domaine `workers.dev` des Workers clients selon leur manifeste et
+renvoie l'état dans `workersDevUrl`, au format
 `<worker>.<account-subdomain>.workers.dev`.
 
-Exemple de déclenchement manuel :
-
-```bash
-curl -X POST -H "Authorization: Bearer $UPDATER_TOKEN" https://<worker>.workers.dev/api/update-workers
-```
-
-Le token Cloudflare n'est jamais renvoyé dans les réponses. Les routes de
-gestion accessibles depuis RequestLab ou un outil d'administration exigent
-`Authorization: Bearer <UPDATER_TOKEN>` et refusent les requêtes avec un
-en-tête `Origin`. Le secret doit être dédié, aléatoire et faire au moins
-32 caractères. Ne le mettez pas dans un export de collection ni dans Git.
-
-Les routes publiques protégées sont `/all`, `/workers`, `/storage`,
-`/gateway`, `/subjects`, `/resources`, `/database`, `/api/database` et
-`POST /api/update-workers`. Dans RequestLab, renseignez localement la variable
-d'environnement `updaterToken` avec la valeur du secret `UPDATER_TOKEN`.
-`/credentials` et `/api/internal/*` restent réservées aux liaisons de services
-Workers (`SELF`, `UPDATER` et `ED_CLIENT`) et répondent volontairement 404 sur
-l'URL publique. Les statistiques Workers sont servies par la route interne
-`GET /analytics/workers-requests`; l'updater ne renvoie jamais son jeton
-Cloudflare au worker client ni au navigateur.
+Toutes les routes de gestion de cet updater sont internes. `workers_dev` est
+désactivé et aucun endpoint de déploiement n'accepte d'appel direct depuis
+Internet. `main-client-worker` vérifie d'abord le JWT et la session Lumaris,
+puis appelle l'updater avec son service binding `UPDATER`. Les routes `/all`,
+`/workers`, `/storage`, `/gateway`, `/resources`, `/database`, `/credentials`,
+`/analytics/*` et `/api/internal/*` ne sont utilisables que par les bindings
+internes déclarés. Le navigateur ne reçoit jamais le jeton Cloudflare ni les
+valeurs des secrets; les diagnostics de Secret Store n'exposent que les noms.
 
 ## Schéma D1 des comptes clients
 
