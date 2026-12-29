@@ -14,7 +14,7 @@
     "tables[].indexes": "index déclaratif {name, columns, unique?} — créé si absent et vérifié à chaque synchronisation",
     "tables[].drop_existing_for_rename": "si true avec renamed_from, supprime la table cible existante puis renomme la source; les données de la source sont conservées",
     "tables[].drop_indexes_after_rename": "index anciens à supprimer après le renommage explicite d’une table",
-    "workspace_prefs.setting": "clés de préférences JSON par compte; site.navbar.order stocke une liste d’identifiants de pages dans workspace_prefs.value, avec workspace et all obligatoires et workspace/all/luma par défaut"
+    "workspace_prefs.setting": "clés de préférences JSON par compte; site.navbar.order stocke une liste d’identifiants de pages (workspace et all obligatoires, workspace/all/luma par défaut); tasks.field_visibility stocke les champs de tâches masqués par le frontend dans value (false = masqué), sans supprimer ni modifier les données des tâches; les champs absents restent visibles par défaut"
   },
   "definitions": {
     "email_columns": [
