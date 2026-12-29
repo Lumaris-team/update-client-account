@@ -1571,6 +1571,11 @@ export default {
               "nullable": true
             },
             {
+              "name": "audience",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
               "name": "disabled",
               "type": "BOOLEAN",
               "nullable": false
