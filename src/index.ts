@@ -3,6 +3,7 @@ import { syncDatabases, verifyDatabases, schemaWorkItems } from "./database-upda
 import { syncSubjects } from "./subjects-sync.ts";
 import { handleCredentialsRoute } from "./credentials.ts";
 import { fanOutInDependencyOrder, fanoutFailure } from "./fanout.ts";
+import { workerRequestAnalytics } from "./worker-analytics.ts";
 import { logInfo, logWarn, logError, errMsg, job } from "./log.ts";
 
 // Syncing every D1 database inside a single Worker invocation exceeds the
@@ -323,6 +324,14 @@ export default {
           catch (e: any) { return err(e.message, 500); }
         }
         return err("Method not allowed", 405);
+      }
+
+      // ---------- /analytics/workers-requests ----------
+      // Account-wide request counts stay behind the internal service binding.
+      // The public updater routes never expose Cloudflare analytics credentials.
+      if (root === "analytics" && a === "workers-requests" && seg.length === 2) {
+        if (method !== "GET") return err("Method not allowed", 405);
+        return ok(await workerRequestAnalytics(env));
       }
 
       // ---------- /subjects ----------

@@ -5,6 +5,7 @@ import {
   parseRepositoryUrl,
   parseWranglerToml,
   workerMetadata,
+  ensureAIProviderEncryptionKey,
 } from "../src/worker-updater.ts";
 
 test("parses HTTPS and SSH GitHub repository URLs", () => {
@@ -149,6 +150,20 @@ test("does not deploy empty secret text placeholders", () => {
     undefined
   );
   assert.deepEqual(metadata.bindings, []);
+});
+
+test("provisions one private encryption key for the AI provider secret store", () => {
+  const repository = { wrangler: { secret_texts: [{ name: "AI_PROVIDER_ENCRYPTION_KEY", text: "" }] } };
+  ensureAIProviderEncryptionKey(repository, { worker: "ai-client-worker" }, null);
+  const key = repository.wrangler.secret_texts.find((binding) => binding.name === "AI_PROVIDER_ENCRYPTION_KEY");
+  assert.equal(key?.text.length, 72);
+  assert.equal(key.text.includes("__UPDATER_TOKEN__"), false);
+  const existing = { bindings: [{ name: "AI_PROVIDER_ENCRYPTION_KEY", type: "secret_text" }] };
+  const later = { wrangler: { secret_texts: [{ name: "AI_PROVIDER_ENCRYPTION_KEY", text: "" }] } };
+  ensureAIProviderEncryptionKey(later, { worker: "ai-client-worker" }, existing);
+  assert.equal(later.wrangler.secret_texts[0].text, "");
+  const inherited = workerMetadata({ worker: "ai-client-worker", mainModule: "index.js" }, later.wrangler, null, existing);
+  assert.ok(inherited.bindings.some((binding) => binding.name === "AI_PROVIDER_ENCRYPTION_KEY" && binding.type === "inherit"));
 });
 
 test("inherits existing bindings during a replacement upload", () => {

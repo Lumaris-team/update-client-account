@@ -19,7 +19,7 @@ Pour chaque cible, il :
 
 Définir les secrets/variables du Worker :
 
-- `CLOUDFLARE_ACCOUNT_TOKEN` : token API Cloudflare ayant les droits Workers nécessaires ;
+- `CLOUDFLARE_ACCOUNT_TOKEN` : token API Cloudflare ayant les droits Workers nécessaires et `Account Analytics Read` pour les statistiques de requêtes ;
 - `CLOUDFLARE_ACCOUNT_ID` : compte Cloudflare par défaut ;
 - `GITHUB_TOKEN` n'est pas nécessaire pour les dépôts publics. Les dépôts privés
   ne sont pas pris en charge sans authentification GitHub.
@@ -142,7 +142,9 @@ Les routes publiques protégées sont `/all`, `/workers`, `/storage`,
 d'environnement `updaterToken` avec la valeur du secret `UPDATER_TOKEN`.
 `/credentials` et `/api/internal/*` restent réservées aux liaisons de services
 Workers (`SELF`, `UPDATER` et `ED_CLIENT`) et répondent volontairement 404 sur
-l'URL publique. Les appels automatiques passent par ces liaisons.
+l'URL publique. Les statistiques Workers sont servies par la route interne
+`GET /analytics/workers-requests`; l'updater ne renvoie jamais son jeton
+Cloudflare au worker client ni au navigateur.
 
 ## Schéma D1 des comptes clients
 

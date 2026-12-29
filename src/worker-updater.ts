@@ -236,6 +236,17 @@ function existingBindings(settings) {
   return Array.isArray(bindings) ? bindings : [];
 }
 
+export function ensureAIProviderEncryptionKey(repository: any, target: any, previousSettings: any) {
+  if (target.worker !== "ai-client-worker" ||
+      existingBindings(previousSettings).some((binding) =>
+        binding.name === "AI_PROVIDER_ENCRYPTION_KEY" && binding.type === "secret_text")) return repository;
+  repository.wrangler.secret_texts = [
+    ...(repository.wrangler.secret_texts || []).filter((binding: any) => binding.name !== "AI_PROVIDER_ENCRYPTION_KEY"),
+    { name: "AI_PROVIDER_ENCRYPTION_KEY", text: crypto.randomUUID() + crypto.randomUUID() },
+  ];
+  return repository;
+}
+
 // Mirrors wrangler's getMigrationsToUpload: compares the configured migration
 // tags against the tag of the currently deployed script and only sends the
 // steps that have not been applied yet.
@@ -922,15 +933,8 @@ export async function updateWorker(
     ];
   }
   // Custom API provider credentials are encrypted inside settings D1. Create
-  // one per-account secret key once, then inherit the write-only binding on
-  // later worker updates just like other deployed secrets.
-  if (target.worker === "ai-client-worker" &&
-      !existingBindings(previousSettings).some(b => b.name === "AI_PROVIDER_ENCRYPTION_KEY" && b.type === "secret_text")) {
-    repository.wrangler.secret_texts = [
-      ...(repository.wrangler.secret_texts || []).filter((binding: any) => binding.name !== "AI_PROVIDER_ENCRYPTION_KEY"),
-      {name:"AI_PROVIDER_ENCRYPTION_KEY",text:crypto.randomUUID()+crypto.randomUUID()}
-    ];
-  }
+  // one per-account key once, then inherit the write-only binding later.
+  ensureAIProviderEncryptionKey(repository, target, previousSettings);
   const assets = [...repository.contents.entries()]
     .filter(([path]) => path.startsWith(`${target.assetsDirectory}/`))
     .map(([path, bytes]) => ({ path: path.slice(target.assetsDirectory.length + 1), bytes }));
