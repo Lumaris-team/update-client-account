@@ -921,6 +921,16 @@ export async function updateWorker(
       {name:"JWT_SECRET_KEY",text:crypto.randomUUID()+crypto.randomUUID()}
     ];
   }
+  // Custom API provider credentials are encrypted inside settings D1. Create
+  // one per-account secret key once, then inherit the write-only binding on
+  // later worker updates just like other deployed secrets.
+  if (target.worker === "ai-client-worker" &&
+      !existingBindings(previousSettings).some(b => b.name === "AI_PROVIDER_ENCRYPTION_KEY" && b.type === "secret_text")) {
+    repository.wrangler.secret_texts = [
+      ...(repository.wrangler.secret_texts || []).filter((binding: any) => binding.name !== "AI_PROVIDER_ENCRYPTION_KEY"),
+      {name:"AI_PROVIDER_ENCRYPTION_KEY",text:crypto.randomUUID()+crypto.randomUUID()}
+    ];
+  }
   const assets = [...repository.contents.entries()]
     .filter(([path]) => path.startsWith(`${target.assetsDirectory}/`))
     .map(([path, bytes]) => ({ path: path.slice(target.assetsDirectory.length + 1), bytes }));

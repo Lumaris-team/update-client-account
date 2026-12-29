@@ -22,7 +22,7 @@ const CLOUDFLARE_API = "https://api.cloudflare.com/client/v4";
 
 const MANAGED = {
   "mega-client-worker": ["MEGA_EMAIL", "MEGA_PASSWORD"],
-  "ai-client-worker": ["GEMINI_API_TOKEN", "GROQ_API_TOKEN", "OPENROUTER_API_TOKEN", "OPENAI_API_TOKEN", "ANTHROPIC_API_TOKEN"],
+  "ai-client-worker": ["GEMINI_API_TOKEN", "GROQ_API_TOKEN", "OPENROUTER_API_TOKEN", "OPENAI_API_TOKEN", "ANTHROPIC_API_TOKEN", "HACKCLUB_API_TOKEN"],
 };
 
 // Secrets Store secrets (bindings `secrets_store_secrets`), read live by the

@@ -130,12 +130,19 @@ Exemple de déclenchement manuel :
 curl -X POST -H "Authorization: Bearer $UPDATER_TOKEN" https://<worker>.workers.dev/api/update-workers
 ```
 
-Le token Cloudflare n'est jamais renvoyé dans les réponses. La route doit
-être protégée par Cloudflare Access ou une règle de pare-feu si elle est
-exposée sur Internet.
+Le token Cloudflare n'est jamais renvoyé dans les réponses. Les routes de
+gestion accessibles depuis RequestLab ou un outil d'administration exigent
+`Authorization: Bearer <UPDATER_TOKEN>` et refusent les requêtes avec un
+en-tête `Origin`. Le secret doit être dédié, aléatoire et faire au moins
+32 caractères. Ne le mettez pas dans un export de collection ni dans Git.
 
-
-Le déclenchement manuel est désactivé sans secret UPDATER_TOKEN dédié (32 caractères minimum, généré aléatoirement). Le conserver dans les secrets du Worker et de l’environnement d’administration. Les appels automatiques passent par les liaisons de services SELF et UPDATER. Les routes de gestion des identifiants sont exclusivement internes.
+Les routes publiques protégées sont `/all`, `/workers`, `/storage`,
+`/gateway`, `/subjects`, `/resources`, `/database`, `/api/database` et
+`POST /api/update-workers`. Dans RequestLab, renseignez localement la variable
+d'environnement `updaterToken` avec la valeur du secret `UPDATER_TOKEN`.
+`/credentials` et `/api/internal/*` restent réservées aux liaisons de services
+Workers (`SELF`, `UPDATER` et `ED_CLIENT`) et répondent volontairement 404 sur
+l'URL publique. Les appels automatiques passent par ces liaisons.
 
 ## Schéma D1 des comptes clients
 

@@ -2504,8 +2504,8 @@
             {
               "setting": "gradient_style",
               "default_light": "linear",
-              "default_dark": "linear",
-              "active": "linear"
+              "default_dark": "radial",
+              "active": "radial"
             },
             {
               "setting": "gradient_orientation",
@@ -2516,26 +2516,26 @@
             {
               "setting": "color1",
               "default_light": "#FFF4F8",
-              "default_dark": "#1C1C20",
-              "active": "#1C1C20"
+              "default_dark": "#070913",
+              "active": "#070913"
             },
             {
               "setting": "color2",
               "default_light": "#7B3FE4",
-              "default_dark": "#2548D8",
-              "active": "#2548D8"
+              "default_dark": "#13213E",
+              "active": "#13213E"
             },
             {
               "setting": "color3",
               "default_light": "#FF8FCF",
-              "default_dark": "#FF8A1F",
-              "active": "#FF8A1F"
+              "default_dark": "#17143A",
+              "active": "#17143A"
             },
             {
               "setting": "solid_color",
               "default_light": "#f8fafc",
-              "default_dark": "#08100f",
-              "active": "#08100f"
+              "default_dark": "#070913",
+              "active": "#070913"
             },
             {
               "setting": "font_family",
@@ -2554,6 +2554,78 @@
               "default_light": "16",
               "default_dark": "16",
               "active": "16"
+            },
+            {
+              "setting": "widget_background_style",
+              "default_light": "lumaris",
+              "default_dark": "lumaris",
+              "active": "lumaris"
+            },
+            {
+              "setting": "widget_gradient_style",
+              "default_light": "radial",
+              "default_dark": "radial",
+              "active": "radial"
+            },
+            {
+              "setting": "widget_gradient_orientation",
+              "default_light": "135deg",
+              "default_dark": "135deg",
+              "active": "135deg"
+            },
+            {
+              "setting": "widget_background_color1",
+              "default_light": "#070913",
+              "default_dark": "#070913",
+              "active": "#070913"
+            },
+            {
+              "setting": "widget_background_color2",
+              "default_light": "#13213E",
+              "default_dark": "#13213E",
+              "active": "#13213E"
+            },
+            {
+              "setting": "widget_background_color3",
+              "default_light": "#17143A",
+              "default_dark": "#17143A",
+              "active": "#17143A"
+            },
+            {
+              "setting": "widget_solid_color",
+              "default_light": "#080912",
+              "default_dark": "#080912",
+              "active": "#080912"
+            },
+            {
+              "setting": "widget_font_family",
+              "default_light": "rounded",
+              "default_dark": "rounded",
+              "active": "rounded"
+            },
+            {
+              "setting": "widget_font_weight",
+              "default_light": "500",
+              "default_dark": "500",
+              "active": "500"
+            },
+            {
+              "setting": "widget_font_scale",
+              "default_light": "regular",
+              "default_dark": "regular",
+              "active": "regular"
+            },
+            {
+              "setting": "widget_font_color_mode",
+              "default_light": "automatic",
+              "default_dark": "automatic",
+              "active": "automatic"
+            },
+            {
+              "setting": "widget_font_color",
+              "default_light": "#F2F0EB",
+              "default_dark": "#F2F0EB",
+              "active": "#F2F0EB"
             }
           ]
         },
@@ -2634,6 +2706,250 @@
           ]
         },
         {
+          "name": "ai_providers",
+          "primary_key": [
+            "provider_id"
+          ],
+          "columns": [
+            {
+              "name": "provider_id",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "name",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "provider_url",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "models_url",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "quota_url",
+              "type": "TEXT",
+              "nullable": true
+            },
+            {
+              "name": "transport",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "gateway_route",
+              "type": "TEXT",
+              "nullable": false,
+              "default": ""
+            },
+            {
+              "name": "supports_reasoning",
+              "type": "INTEGER",
+              "nullable": false,
+              "default": "0"
+            },
+            {
+              "name": "supports_web_search",
+              "type": "INTEGER",
+              "nullable": false,
+              "default": "0"
+            },
+            {
+              "name": "request_format",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "default_parameters",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "models_json",
+              "type": "TEXT",
+              "nullable": false,
+              "default": "[]"
+            },
+            {
+              "name": "is_builtin",
+              "type": "INTEGER",
+              "nullable": false,
+              "default": "0"
+            },
+            {
+              "name": "cloudflare_managed",
+              "type": "INTEGER",
+              "nullable": false,
+              "default": "0"
+            },
+            {
+              "name": "enabled",
+              "type": "INTEGER",
+              "nullable": false,
+              "default": "1"
+            },
+            {
+              "name": "public_models",
+              "type": "INTEGER",
+              "nullable": false,
+              "default": "0"
+            },
+            {
+              "name": "updated_at",
+              "type": "TIMESTAMP",
+              "nullable": true,
+              "default_sql": "CURRENT_TIMESTAMP"
+            }
+          ],
+          "ensure_rows": [
+            {
+              "provider_id": "gemini",
+              "name": "Gemini",
+              "provider_url": "https://generativelanguage.googleapis.com",
+              "models_url": "https://generativelanguage.googleapis.com/v1beta/models?pageSize=100",
+              "quota_url": "",
+              "transport": "gemini_generate",
+              "supports_reasoning": 1,
+              "supports_web_search": 1,
+              "request_format": "{\"protocol\":\"gemini_generate\",\"path\":\"/v1beta/models/{{model}}:generateContent\",\"headers\":{\"Content-Type\":\"application/json\",\"x-goog-api-key\":\"{{token}}\"},\"body\":{\"systemInstruction\":{\"parts\":[{\"text\":\"{{system}}\"}]},\"contents\":[{\"role\":\"user\",\"parts\":[{\"text\":\"{{prompt}}\"}]}],\"generationConfig\":{\"maxOutputTokens\":\"{{max_tokens}}\"}},\"response_path\":\"candidates.0.content.parts\",\"models_path\":\"models\",\"model_id_path\":\"name\",\"model_name_path\":\"displayName\"}",
+              "default_parameters": "{\"name\":\"Gemini\",\"provider_url\":\"https://generativelanguage.googleapis.com\",\"models_url\":\"https://generativelanguage.googleapis.com/v1beta/models?pageSize=100\",\"quota_url\":\"\",\"transport\":\"gemini_generate\",\"supports_reasoning\":true,\"supports_web_search\":true,\"request_format\":{\"protocol\":\"gemini_generate\",\"path\":\"/v1beta/models/{{model}}:generateContent\",\"headers\":{\"Content-Type\":\"application/json\",\"x-goog-api-key\":\"{{token}}\"},\"body\":{\"systemInstruction\":{\"parts\":[{\"text\":\"{{system}}\"}]},\"contents\":[{\"role\":\"user\",\"parts\":[{\"text\":\"{{prompt}}\"}]}],\"generationConfig\":{\"maxOutputTokens\":\"{{max_tokens}}\"}},\"response_path\":\"candidates.0.content.parts\",\"models_path\":\"models\",\"model_id_path\":\"name\",\"model_name_path\":\"displayName\"},\"public_models\":false,\"gateway_route\":\"google-ai-studio\"}",
+              "models_json": "[]",
+              "is_builtin": 1,
+              "cloudflare_managed": 1,
+              "enabled": 1,
+              "public_models": 0,
+              "gateway_route": "google-ai-studio"
+            },
+            {
+              "provider_id": "groq",
+              "name": "Groq",
+              "provider_url": "https://api.groq.com/openai/v1",
+              "models_url": "https://api.groq.com/openai/v1/models",
+              "quota_url": "",
+              "transport": "openai_chat",
+              "supports_reasoning": 1,
+              "supports_web_search": 0,
+              "request_format": "{\"protocol\":\"openai_chat\",\"path\":\"/chat/completions\",\"headers\":{\"Content-Type\":\"application/json\",\"Authorization\":\"Bearer {{token}}\"},\"body\":{\"model\":\"{{model}}\",\"messages\":[{\"role\":\"system\",\"content\":\"{{system}}\"},{\"role\":\"user\",\"content\":\"{{prompt}}\"}],\"max_tokens\":\"{{max_tokens}}\"},\"response_path\":\"choices.0.message.content\",\"models_path\":\"data\",\"model_id_path\":\"id\",\"model_name_path\":\"name\"}",
+              "default_parameters": "{\"name\":\"Groq\",\"provider_url\":\"https://api.groq.com/openai/v1\",\"models_url\":\"https://api.groq.com/openai/v1/models\",\"quota_url\":\"\",\"transport\":\"openai_chat\",\"supports_reasoning\":true,\"supports_web_search\":false,\"request_format\":{\"protocol\":\"openai_chat\",\"path\":\"/chat/completions\",\"headers\":{\"Content-Type\":\"application/json\",\"Authorization\":\"Bearer {{token}}\"},\"body\":{\"model\":\"{{model}}\",\"messages\":[{\"role\":\"system\",\"content\":\"{{system}}\"},{\"role\":\"user\",\"content\":\"{{prompt}}\"}],\"max_tokens\":\"{{max_tokens}}\"},\"response_path\":\"choices.0.message.content\",\"models_path\":\"data\",\"model_id_path\":\"id\",\"model_name_path\":\"name\"},\"public_models\":false,\"gateway_route\":\"groq\"}",
+              "models_json": "[]",
+              "is_builtin": 1,
+              "cloudflare_managed": 1,
+              "enabled": 1,
+              "public_models": 0,
+              "gateway_route": "groq"
+            },
+            {
+              "provider_id": "openrouter",
+              "name": "OpenRouter",
+              "provider_url": "https://openrouter.ai/api/v1",
+              "models_url": "https://openrouter.ai/api/v1/models/user",
+              "quota_url": "https://openrouter.ai/api/v1/key",
+              "transport": "openai_chat",
+              "supports_reasoning": 1,
+              "supports_web_search": 0,
+              "request_format": "{\"protocol\":\"openai_chat\",\"path\":\"/chat/completions\",\"headers\":{\"Content-Type\":\"application/json\",\"Authorization\":\"Bearer {{token}}\"},\"body\":{\"model\":\"{{model}}\",\"messages\":[{\"role\":\"system\",\"content\":\"{{system}}\"},{\"role\":\"user\",\"content\":\"{{prompt}}\"}],\"max_tokens\":\"{{max_tokens}}\"},\"response_path\":\"choices.0.message.content\",\"models_path\":\"data\",\"model_id_path\":\"id\",\"model_name_path\":\"name\"}",
+              "default_parameters": "{\"name\":\"OpenRouter\",\"provider_url\":\"https://openrouter.ai/api/v1\",\"models_url\":\"https://openrouter.ai/api/v1/models/user\",\"quota_url\":\"https://openrouter.ai/api/v1/key\",\"transport\":\"openai_chat\",\"supports_reasoning\":true,\"supports_web_search\":false,\"request_format\":{\"protocol\":\"openai_chat\",\"path\":\"/chat/completions\",\"headers\":{\"Content-Type\":\"application/json\",\"Authorization\":\"Bearer {{token}}\"},\"body\":{\"model\":\"{{model}}\",\"messages\":[{\"role\":\"system\",\"content\":\"{{system}}\"},{\"role\":\"user\",\"content\":\"{{prompt}}\"}],\"max_tokens\":\"{{max_tokens}}\"},\"response_path\":\"choices.0.message.content\",\"models_path\":\"data\",\"model_id_path\":\"id\",\"model_name_path\":\"name\"},\"public_models\":false,\"gateway_route\":\"openrouter\"}",
+              "models_json": "[]",
+              "is_builtin": 1,
+              "cloudflare_managed": 1,
+              "enabled": 1,
+              "public_models": 0,
+              "gateway_route": "openrouter"
+            },
+            {
+              "provider_id": "openai",
+              "name": "OpenAI · GPT",
+              "provider_url": "https://api.openai.com/v1",
+              "models_url": "https://api.openai.com/v1/models",
+              "quota_url": "",
+              "transport": "openai_responses",
+              "supports_reasoning": 1,
+              "supports_web_search": 0,
+              "request_format": "{\"protocol\":\"openai_responses\",\"path\":\"/responses\",\"headers\":{\"Content-Type\":\"application/json\",\"Authorization\":\"Bearer {{token}}\"},\"body\":{\"model\":\"{{model}}\",\"instructions\":\"{{system}}\",\"input\":\"{{prompt}}\",\"max_output_tokens\":\"{{max_tokens}}\",\"store\":false},\"response_path\":\"output.0.content.0.text\",\"models_path\":\"data\",\"model_id_path\":\"id\",\"model_name_path\":\"id\"}",
+              "default_parameters": "{\"name\":\"OpenAI · GPT\",\"provider_url\":\"https://api.openai.com/v1\",\"models_url\":\"https://api.openai.com/v1/models\",\"quota_url\":\"\",\"transport\":\"openai_responses\",\"supports_reasoning\":true,\"supports_web_search\":false,\"request_format\":{\"protocol\":\"openai_responses\",\"path\":\"/responses\",\"headers\":{\"Content-Type\":\"application/json\",\"Authorization\":\"Bearer {{token}}\"},\"body\":{\"model\":\"{{model}}\",\"instructions\":\"{{system}}\",\"input\":\"{{prompt}}\",\"max_output_tokens\":\"{{max_tokens}}\",\"store\":false},\"response_path\":\"output.0.content.0.text\",\"models_path\":\"data\",\"model_id_path\":\"id\",\"model_name_path\":\"id\"},\"public_models\":false,\"gateway_route\":\"openai\"}",
+              "models_json": "[]",
+              "is_builtin": 1,
+              "cloudflare_managed": 1,
+              "enabled": 1,
+              "public_models": 0,
+              "gateway_route": "openai"
+            },
+            {
+              "provider_id": "anthropic",
+              "name": "Anthropic · Claude",
+              "provider_url": "https://api.anthropic.com/v1",
+              "models_url": "https://api.anthropic.com/v1/models?limit=100",
+              "quota_url": "",
+              "transport": "anthropic_messages",
+              "supports_reasoning": 1,
+              "supports_web_search": 0,
+              "request_format": "{\"protocol\":\"anthropic_messages\",\"path\":\"/messages\",\"headers\":{\"Content-Type\":\"application/json\",\"x-api-key\":\"{{token}}\",\"anthropic-version\":\"2023-06-01\"},\"body\":{\"model\":\"{{model}}\",\"max_tokens\":\"{{max_tokens}}\",\"system\":\"{{system}}\",\"messages\":[{\"role\":\"user\",\"content\":\"{{prompt}}\"}]},\"response_path\":\"content.0.text\",\"models_path\":\"data\",\"model_id_path\":\"id\",\"model_name_path\":\"display_name\"}",
+              "default_parameters": "{\"name\":\"Anthropic · Claude\",\"provider_url\":\"https://api.anthropic.com/v1\",\"models_url\":\"https://api.anthropic.com/v1/models?limit=100\",\"quota_url\":\"\",\"transport\":\"anthropic_messages\",\"supports_reasoning\":true,\"supports_web_search\":false,\"request_format\":{\"protocol\":\"anthropic_messages\",\"path\":\"/messages\",\"headers\":{\"Content-Type\":\"application/json\",\"x-api-key\":\"{{token}}\",\"anthropic-version\":\"2023-06-01\"},\"body\":{\"model\":\"{{model}}\",\"max_tokens\":\"{{max_tokens}}\",\"system\":\"{{system}}\",\"messages\":[{\"role\":\"user\",\"content\":\"{{prompt}}\"}]},\"response_path\":\"content.0.text\",\"models_path\":\"data\",\"model_id_path\":\"id\",\"model_name_path\":\"display_name\"},\"public_models\":false,\"gateway_route\":\"anthropic\"}",
+              "models_json": "[]",
+              "is_builtin": 1,
+              "cloudflare_managed": 1,
+              "enabled": 1,
+              "public_models": 0,
+              "gateway_route": "anthropic"
+            },
+            {
+              "provider_id": "hackclub",
+              "name": "Hack Club AI",
+              "provider_url": "https://ai.hackclub.com/proxy/v1",
+              "models_url": "https://ai.hackclub.com/proxy/v1/models",
+              "quota_url": "https://ai.hackclub.com/proxy/v1/stats",
+              "transport": "openai_chat",
+              "supports_reasoning": 1,
+              "supports_web_search": 1,
+              "request_format": "{\"protocol\":\"openai_chat\",\"path\":\"/chat/completions\",\"headers\":{\"Content-Type\":\"application/json\",\"Authorization\":\"Bearer {{token}}\"},\"body\":{\"model\":\"{{model}}\",\"messages\":[{\"role\":\"system\",\"content\":\"{{system}}\"},{\"role\":\"user\",\"content\":\"{{prompt}}\"}],\"max_tokens\":\"{{max_tokens}}\"},\"response_path\":\"choices.0.message.content\",\"models_path\":\"data\",\"model_id_path\":\"id\",\"model_name_path\":\"name\"}",
+              "default_parameters": "{\"name\":\"Hack Club AI\",\"provider_url\":\"https://ai.hackclub.com/proxy/v1\",\"models_url\":\"https://ai.hackclub.com/proxy/v1/models\",\"quota_url\":\"https://ai.hackclub.com/proxy/v1/stats\",\"transport\":\"openai_chat\",\"supports_reasoning\":true,\"supports_web_search\":true,\"request_format\":{\"protocol\":\"openai_chat\",\"path\":\"/chat/completions\",\"headers\":{\"Content-Type\":\"application/json\",\"Authorization\":\"Bearer {{token}}\"},\"body\":{\"model\":\"{{model}}\",\"messages\":[{\"role\":\"system\",\"content\":\"{{system}}\"},{\"role\":\"user\",\"content\":\"{{prompt}}\"}],\"max_tokens\":\"{{max_tokens}}\"},\"response_path\":\"choices.0.message.content\",\"models_path\":\"data\",\"model_id_path\":\"id\",\"model_name_path\":\"name\"},\"public_models\":true,\"gateway_route\":\"\"}",
+              "models_json": "[]",
+              "is_builtin": 1,
+              "cloudflare_managed": 0,
+              "enabled": 1,
+              "public_models": 1,
+              "gateway_route": ""
+            }
+          ],
+          "indexes": [
+            {
+              "name": "idx_ai_providers_enabled",
+              "columns": [
+                "enabled"
+              ]
+            }
+          ]
+        },
+        {
+          "name": "ai_provider_secrets",
+          "primary_key": [
+            "provider_id"
+          ],
+          "columns": [
+            {
+              "name": "provider_id",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "encrypted_token",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "updated_at",
+              "type": "TIMESTAMP",
+              "nullable": true,
+              "default_sql": "CURRENT_TIMESTAMP"
+            }
+          ]
+        },
+        {
           "name": "account_profile",
           "primary_key": [
             "user_id"
@@ -2708,6 +3024,63 @@
               "type": "TIMESTAMP",
               "nullable": true,
               "default_sql": "CURRENT_TIMESTAMP"
+            }
+          ]
+        },
+        {
+          "name": "ai_provider_usage_daily",
+          "primary_key": [
+            "provider_id",
+            "usage_date",
+            "model"
+          ],
+          "columns": [
+            {
+              "name": "provider_id",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "usage_date",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "model",
+              "type": "TEXT",
+              "nullable": false
+            },
+            {
+              "name": "requests",
+              "type": "INTEGER",
+              "nullable": false,
+              "default": "0"
+            },
+            {
+              "name": "input_tokens",
+              "type": "INTEGER",
+              "nullable": false,
+              "default": "0"
+            },
+            {
+              "name": "output_tokens",
+              "type": "INTEGER",
+              "nullable": false,
+              "default": "0"
+            },
+            {
+              "name": "updated_at",
+              "type": "TIMESTAMP",
+              "nullable": true,
+              "default_sql": "CURRENT_TIMESTAMP"
+            }
+          ],
+          "indexes": [
+            {
+              "name": "idx_ai_provider_usage_date",
+              "columns": [
+                "usage_date"
+              ]
             }
           ]
         }

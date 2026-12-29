@@ -3,15 +3,39 @@ import assert from "node:assert/strict";
 import updater from "../src/index.ts";
 import {workerMetadata} from "../src/worker-updater.ts";
 
-test("administration is private and a trigger does not grant credential access", async()=>{
+test("public administration needs the dedicated bearer token and keeps internal routes private", async()=>{
   const env = {UPDATER_TOKEN:"fixture".repeat(6)};
-  for(const path of ["/all","/credentials","/workers","/api/internal/all","/api/update-workers"]) {
+  for(const path of ["/all","/workers","/storage","/gateway","/subjects","/api/update-workers"]) {
     const res = await updater.fetch(new Request("https://account.test"+path,{method:"POST"}),env,{});
     assert.equal(res.status,404);
     assert.equal(res.headers.has("access-control-allow-origin"),false);
   }
-  const req = new Request("https://account.test/credentials",{headers:{Authorization:"Bearer "+env.UPDATER_TOKEN}});
-  assert.equal((await updater.fetch(req,env,{})).status,404);
+  for(const path of ["/credentials","/api/internal/all","/api/internal/sync-databases"]) {
+    const req = new Request("https://account.test"+path,{method:"POST",headers:{Authorization:"Bearer "+env.UPDATER_TOKEN}});
+    assert.equal((await updater.fetch(req,env,{})).status,404);
+  }
+});
+
+test("a valid bearer token dispatches public worker routes but Origin requests stay closed", async()=>{
+  const env = {UPDATER_TOKEN:"fixture".repeat(6), CONFIGURATION:"{}"};
+  for (const method of ["GET","POST"]) {
+    const req = new Request("https://account.test/workers",{
+      method,
+      headers:{Authorization:"Bearer "+env.UPDATER_TOKEN},
+    });
+    const res = await updater.fetch(req,env,{});
+    assert.equal(res.status,200);
+    assert.deepEqual(await res.json(),[]);
+  }
+  const withOrigin = new Request("https://account.test/workers",{
+    headers:{Authorization:"Bearer "+env.UPDATER_TOKEN,Origin:"https://lumaris.fr"},
+  });
+  assert.equal((await updater.fetch(withOrigin,env,{})).status,404);
+  const wrongMethod = new Request("https://account.test/workers",{
+    method:"DELETE",
+    headers:{Authorization:"Bearer "+env.UPDATER_TOKEN},
+  });
+  assert.equal((await updater.fetch(wrongMethod,env,{})).status,404);
 });
 
 test("the internal deployment trigger awaits its report instead of running past waitUntil", async () => {

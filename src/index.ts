@@ -19,7 +19,7 @@ function selfFetch(env, _origin, path, method) {
 async function manualUpdate(request, env) {
   const token = env.UPDATER_TOKEN;
   if (typeof token !== "string" || token.length < 32 || token === env.CLOUDFLARE_ACCOUNT_TOKEN ||
-      request.method !== "POST" || request.headers.has("Origin")) return false;
+      !["GET", "POST"].includes(request.method) || request.headers.has("Origin")) return false;
   const auth = request.headers.get("Authorization");
   if (!auth || auth.length > 1024) return false;
   const digest = async text => new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
@@ -27,6 +27,18 @@ async function manualUpdate(request, env) {
   let diff = 0;
   for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
   return diff === 0;
+}
+
+function publicAdminRoute(path, method) {
+  if (path === "/api/update-workers") return method === "POST";
+  const identifier = "[A-Za-z0-9_-]+";
+  if (path === "/all" || path === "/subjects") return method === "GET" || method === "POST";
+  if (new RegExp(`^/workers(?:/${identifier})?$`).test(path)) return method === "GET" || method === "POST";
+  if (new RegExp(`^/storage(?:/${identifier}){0,2}$`).test(path)) return method === "GET" || method === "POST";
+  if (new RegExp(`^/gateway(?:/${identifier})?$`).test(path)) return method === "GET" || method === "POST";
+  if (/^\/resources(?:\/(?:subdomain|kv|r2|vectorize|secrets_store|workflows|queues|ai_gateways))?$/.test(path)) return method === "GET";
+  if (path === "/api/database" || path === "/database") return method === "POST";
+  return false;
 }
 
 function mergeSyncReport(merged, body) {
@@ -176,16 +188,21 @@ export default {
     const method = request.method;
     const corsHeaders = { "Content-Type":"application/json", "Cache-Control":"no-store", "X-Content-Type-Options":"nosniff" };
     const isInternal = ["https://updater.internal","https://update-client-account"].includes(url.origin);
+    const manualAdmin = !isInternal && url.protocol === "https:" && publicAdminRoute(url.pathname, method)
+      ? await manualUpdate(request, env)
+      : false;
     if (!isInternal) {
-      if (url.protocol !== "https:" || url.pathname !== "/api/update-workers" || !await manualUpdate(request,env)) {
+      if (!manualAdmin) {
         return new Response(null, {status:404, headers:corsHeaders});
       }
-      try {
-        const results = await runAll(env,url.origin);
-        const completed = results.every(r => r?.status !== "error");
-        return Response.json({completed}, {status:completed ? 200 : 502, headers:corsHeaders});
-      } catch {
-        return Response.json({completed:false}, {status:502, headers:corsHeaders});
+      if (url.pathname === "/api/update-workers") {
+        try {
+          const results = await runAll(env,url.origin);
+          const completed = results.every(r => r?.status !== "error");
+          return Response.json({completed}, {status:completed ? 200 : 502, headers:corsHeaders});
+        } catch {
+          return Response.json({completed:false}, {status:502, headers:corsHeaders});
+        }
       }
     }
 
@@ -211,7 +228,7 @@ export default {
     const ok = (body, status = 200) =>
       new Response(JSON.stringify(body), { status, headers: corsHeaders });
 
-    if (isInternal) {
+    if (isInternal || manualAdmin) {
       const seg = url.pathname.split("/").filter(Boolean).map(decodeURIComponent);
       const [root, a, b] = seg;
 
@@ -325,8 +342,10 @@ export default {
 
       // ---------- /credentials[/<worker>/<secret>] ----------
       // Managed external-account secrets (MEGA_* and AI provider tokens).
-      const credResp = await handleCredentialsRoute(url, method, request, env);
-      if (credResp) return credResp;
+      if (isInternal) {
+        const credResp = await handleCredentialsRoute(url, method, request, env);
+        if (credResp) return credResp;
+      }
 
       // ---------- /resources[/<type>] ----------
       if (root === "resources" && seg.length <= 2) {
@@ -370,7 +389,7 @@ export default {
     // It only replaces a table when its schema explicitly sets
     // drop_existing_for_rename together with renamed_from.
     if (url.pathname === "/api/database" || url.pathname === "/database") {
-      if (!isInternal) return new Response("Not found", { status: 404 });
+      if (!isInternal && !manualAdmin) return new Response("Not found", { status: 404 });
       if (method !== "POST" && method !== "GET") {
         return new Response(JSON.stringify({ error: "Method not allowed" }), {
           status: 405,
