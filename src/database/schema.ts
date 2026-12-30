@@ -761,6 +761,12 @@ export default {
               "nullable": false
             },
             {
+              "name": "allow_luma_to_do_it",
+              "type": "INTEGER",
+              "nullable": false,
+              "default": 0
+            },
+            {
               "name": "parenttasks_id",
               "type": "INT",
               "nullable": true
@@ -972,6 +978,12 @@ export default {
               "name": "is_done",
               "type": "BOOLEAN",
               "nullable": false
+            },
+            {
+              "name": "allow_luma_to_do_it",
+              "type": "INTEGER",
+              "nullable": false,
+              "default": 0
             },
             {
               "name": "parenttasks_id",
@@ -1335,6 +1347,12 @@ export default {
               "name": "is_done",
               "type": "BOOLEAN",
               "nullable": false
+            },
+            {
+              "name": "allow_luma_to_do_it",
+              "type": "INTEGER",
+              "nullable": false,
+              "default": 0
             },
             {
               "name": "parenttasks_id",
