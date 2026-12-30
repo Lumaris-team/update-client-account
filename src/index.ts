@@ -17,7 +17,7 @@ function selfFetch(env, _origin, path, method) {
 }
 
 function mergeSyncReport(merged, body) {
-  for (const key of ["databases_created", "tables_created", "tables_renamed", "tables_replaced", "columns_added", "indexes_created", "rows_inserted"]) {
+  for (const key of ["databases_created", "tables_created", "tables_renamed", "tables_replaced", "columns_added", "indexes_created", "rows_inserted", "rows_updated"]) {
     if (Array.isArray(body[key])) merged[key].push(...body[key]);
   }
   if (Array.isArray(body.errors)) merged.errors.push(...body.errors);
@@ -35,7 +35,7 @@ function mergeSyncReport(merged, body) {
 }
 
 function mergeVerifyReport(merged, body) {
-  for (const key of ["missing_databases", "missing_tables", "missing_columns", "extra_columns", "missing_indexes", "mismatched_indexes"]) {
+  for (const key of ["missing_databases", "missing_tables", "missing_columns", "extra_columns", "missing_indexes", "mismatched_indexes", "mismatched_rows"]) {
     if (Array.isArray(body[key])) merged[key].push(...body[key]);
   }
   if (Array.isArray(body.errors)) merged.errors.push(...body.errors);
@@ -60,11 +60,11 @@ async function chainedStorage(env, origin, { method = "POST", onlyDb = null, onl
   const merged: any = isVerify ? {
     chained: true, items: items.length,
     databases: [], missing_databases: [], missing_tables: [], missing_columns: [],
-    extra_columns: [], missing_indexes: [], mismatched_indexes: [], errors: [],
+    extra_columns: [], missing_indexes: [], mismatched_indexes: [], mismatched_rows: [], errors: [],
   } : {
     chained: true, items: items.length,
     databases: [], databases_created: [], tables_created: [], tables_renamed: [], tables_replaced: [],
-    columns_added: [], indexes_created: [], rows_inserted: [], errors: [],
+    columns_added: [], indexes_created: [], rows_inserted: [], rows_updated: [], errors: [],
   };
   // Group work by database: an unscoped run makes ONE self-call per database
   // (8 fetches) instead of one per table (37+) — each /storage/<db> child then

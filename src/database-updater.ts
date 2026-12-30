@@ -3,8 +3,8 @@ import schema from "./database/schema.ts";
 // Declarative D1 reconciler driven by src/database/schema.json.
 // Capabilities: create databases, create tables, add columns and indexes,
 // rename tables/columns, insert default_rows into empty tables,
-// ensure_rows: insert seed rows whose primary key is absent
-// (never overwrites existing rows).
+// ensure_rows: insert seed rows whose primary key is absent; the optional
+// ensure_rows_update_columns list reconciles only explicitly named defaults.
 // DROP TABLE is only allowed by an explicit drop_existing_for_rename schema
 // instruction, which preserves the renamed source table and replaces the
 // named legacy target. No other destructive SQL is generated.
@@ -220,7 +220,7 @@ async function syncTable(token, accountId, dbId, table, definitions, globalRepor
   }
   for (const index of dropIndexesAfterRename) validateIdentifier(index, "index à renommer");
 
-  const entry = { name: table.name, created: false, columns_added: [], columns_renamed: [], indexes_created: [], table_renamed: false, table_replaced: false, rows_inserted: 0, warnings: [] };
+  const entry = { name: table.name, created: false, columns_added: [], columns_renamed: [], indexes_created: [], table_renamed: false, table_replaced: false, rows_inserted: 0, rows_updated: 0, warnings: [] };
 
   // Single introspection call reused for existence + column diffing.
   let existing = await tableColumns(token, accountId, dbId, table.name);
@@ -316,10 +316,9 @@ async function syncTable(token, accountId, dbId, table, definitions, globalRepor
     }
   }
 
-  // ensure_rows — lignes semences par PK : présentes → ignorées,
-  // absentes → insérées. Ne remplit que les colonnes déclarées dans la
-  // ligne (les autres prennent leur DEFAULT SQL ou NULL). Jamais
-  // d'UPDATE : une ligne existante n'est jamais écrasée.
+  // ensure_rows — lignes semences par PK : absentes → insérées. Une table
+  // peut autoriser explicitement la réconciliation de quelques colonnes
+  // (par exemple les défauts d'usine), sans toucher aux choix actifs.
   const ensureRows = Array.isArray((table as any).ensure_rows) ? (table as any).ensure_rows : null;
   if (ensureRows?.length) {
     const pkCols = Array.isArray((table as any).primary_key)
@@ -327,6 +326,24 @@ async function syncTable(token, accountId, dbId, table, definitions, globalRepor
       : columns.filter((c: any) => c.primary_key).map((c: any) => c.name);
     const schemaColNames = new Set(columns.map((c: any) => c.name));
     const existingNames = new Set((await tableColumns(token, accountId, dbId, table.name)).map((r: any) => r.name));
+    const rawUpdateColumns = (table as any).ensure_rows_update_columns ?? [];
+    if (!Array.isArray(rawUpdateColumns)) {
+      entry.warnings.push("ensure_rows_update_columns ignorée (liste attendue)");
+    }
+    const updateColumns = Array.isArray(rawUpdateColumns)
+      ? rawUpdateColumns.filter((column: any) => {
+        if (typeof column !== "string" || !schemaColNames.has(column) || pkCols.includes(column)) {
+          entry.warnings.push(`ensure_rows_update_columns: colonne ignorée (${String(column)})`);
+          return false;
+        }
+        validateIdentifier(column, "colonne de défaut ensure_rows");
+        if (!existingNames.has(column)) {
+          entry.warnings.push(`ensure_rows_update_columns: colonne absente en base (${column})`);
+          return false;
+        }
+        return true;
+      })
+      : [];
     for (const row of ensureRows) {
       if (!row || typeof row !== "object" || Array.isArray(row)) {
         entry.warnings.push("ensure_row ignorée (objet attendu)");
@@ -344,13 +361,31 @@ async function syncTable(token, accountId, dbId, table, definitions, globalRepor
         entry.warnings.push(`ensure_row ignorée (PK manquante: ${pkCols.join(",")})`);
         continue;
       }
-      // La PK existe déjà → on ne touche à rien.
+      // Une PK existante n'est modifiée que pour les colonnes explicitement
+      // autorisées par ensure_rows_update_columns et présentes dans la ligne.
       if (pkCols.length) {
         const where = pkCols.map((c) => `${q(c)} = ?`).join(" AND ");
+        const rowUpdateColumns = updateColumns.filter((column) => fields[column] !== undefined);
+        const selectColumns = [...new Set([...pkCols, ...rowUpdateColumns])];
         const found = await d1Query(token, accountId, dbId,
-          `SELECT 1 AS x FROM ${q(table.name)} WHERE ${where} LIMIT 1`,
+          `SELECT ${selectColumns.map(q).join(", ")} FROM ${q(table.name)} WHERE ${where} LIMIT 1`,
           pkCols.map((c) => fields[c]));
-        if (found.length) continue;
+        if (found.length) {
+          const current = found[0];
+          const changed = rowUpdateColumns.filter((column) => {
+            const before = current[column] ?? null;
+            const after = fields[column] ?? null;
+            return before !== after && String(before) !== String(after);
+          });
+          if (changed.length) {
+            const set = changed.map((column) => `${q(column)} = ?`).join(", ");
+            await d1Query(token, accountId, dbId,
+              `UPDATE ${q(table.name)} SET ${set} WHERE ${where}`,
+              [...changed.map((column) => fields[column]), ...pkCols.map((column) => fields[column])]);
+            entry.rows_updated += 1;
+          }
+          continue;
+        }
       }
       const keys = Object.keys(fields).filter((k) => existingNames.has(k));
       if (!keys.length) {
@@ -365,6 +400,7 @@ async function syncTable(token, accountId, dbId, table, definitions, globalRepor
       entry.rows_inserted += 1;
     }
     if (entry.rows_inserted) globalReport.rows_inserted.push(`${table.name}: ${entry.rows_inserted} (ensure_rows)`);
+    if (entry.rows_updated) globalReport.rows_updated.push(`${table.name}: ${entry.rows_updated} (ensure_rows defaults)`);
   }
 
   await syncIndexes(token, accountId, dbId, table, indexes, entry, globalReport);
@@ -398,7 +434,7 @@ export async function syncDatabases({ token, accountId, onlyDb, onlyTable }: any
   const byName = new Map(remote.map((db) => [db.name, db]));
   const report: any = {
     databases: [], databases_created: [], tables_created: [], tables_renamed: [], tables_replaced: [],
-    columns_added: [], indexes_created: [], rows_inserted: [], errors: [],
+    columns_added: [], indexes_created: [], rows_inserted: [], rows_updated: [], errors: [],
   };
 
   for (const dbSpec of schema.databases || []) {
@@ -437,7 +473,7 @@ export async function verifyDatabases({ token, accountId, onlyDb, onlyTable }: a
 
   const remote = await listDatabases(token, accountId);
   const byName = new Map(remote.map((db) => [db.name, db]));
-  const report: any = { databases: [], missing_databases: [], missing_tables: [], missing_columns: [], extra_columns: [], missing_indexes: [], mismatched_indexes: [], missing_rows: [], errors: [] };
+  const report: any = { databases: [], missing_databases: [], missing_tables: [], missing_columns: [], extra_columns: [], missing_indexes: [], mismatched_indexes: [], missing_rows: [], mismatched_rows: [], errors: [] };
 
   for (const dbSpec of schema.databases || []) {
     if (onlyDb && dbSpec.name !== onlyDb) continue;
@@ -454,7 +490,7 @@ export async function verifyDatabases({ token, accountId, onlyDb, onlyTable }: a
       dbReport.exists = true;
       for (const table of dbSpec.tables || []) {
         if (onlyTable && table.name !== onlyTable) continue;
-        const tReport: any = { name: table.name, exists: false, missing_columns: [], extra_columns: [], missing_indexes: [], mismatched_indexes: [], warnings: [] };
+        const tReport: any = { name: table.name, exists: false, missing_columns: [], extra_columns: [], missing_indexes: [], mismatched_indexes: [], mismatched_rows: [], warnings: [] };
         dbReport.tables.push(tReport);
         try {
           const columns = resolveColumns(table, schema.definitions);
@@ -503,12 +539,20 @@ export async function verifyDatabases({ token, accountId, onlyDb, onlyTable }: a
             const pkCols = Array.isArray((table as any).primary_key)
               ? (table as any).primary_key
               : columns.filter((c: any) => c.primary_key).map((c: any) => c.name);
+            const requestedUpdateColumns = Array.isArray((table as any).ensure_rows_update_columns)
+              ? (table as any).ensure_rows_update_columns : [];
+            const updateColumns = requestedUpdateColumns.filter((column: any) =>
+              typeof column === "string" && columns.some((c: any) => c.name === column) &&
+              existingByName.has(column) && !pkCols.includes(column)
+            );
             for (const row of ensureRows) {
               if (!row || typeof row !== "object" || Array.isArray(row)) continue;
               if (!pkCols.length || pkCols.some((c) => row[c] === undefined || row[c] === null)) continue;
               const where = pkCols.map((c) => `${q(c)} = ?`).join(" AND ");
+              const rowUpdateColumns = updateColumns.filter((column: string) => row[column] !== undefined);
+              const selectColumns = [...new Set([...pkCols, ...rowUpdateColumns])];
               const found = await d1Query(token, accountId, db.uuid,
-                `SELECT 1 AS x FROM ${q(table.name)} WHERE ${where} LIMIT 1`,
+                `SELECT ${selectColumns.map(q).join(", ")} FROM ${q(table.name)} WHERE ${where} LIMIT 1`,
                 pkCols.map((c) => row[c]));
               if (!found.length) {
                 const label = pkCols.map((c) => `${c}=${row[c]}`).join(",");
@@ -516,6 +560,17 @@ export async function verifyDatabases({ token, accountId, onlyDb, onlyTable }: a
                 tReport.missing_rows.push(label);
                 report.missing_rows = report.missing_rows || [];
                 report.missing_rows.push(`${dbSpec.name}.${table.name}(${label})`);
+              } else {
+                const current = found[0];
+                for (const column of rowUpdateColumns) {
+                  const expected = row[column] ?? null;
+                  const actual = current[column] ?? null;
+                  if (actual !== expected && String(actual) !== String(expected)) {
+                    const label = pkCols.map((c) => `${c}=${row[c]}`).join(",");
+                    tReport.mismatched_rows.push(`${label}.${column}: attendu ${expected}, trouvé ${actual}`);
+                    report.mismatched_rows.push(`${dbSpec.name}.${table.name}(${label}).${column}`);
+                  }
+                }
               }
             }
           }

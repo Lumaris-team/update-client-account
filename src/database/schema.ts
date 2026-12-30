@@ -9,7 +9,8 @@ export default {
     "columns[].renamed_from": "ancien nom — déclenche ALTER TABLE RENAME COLUMN si la colonne manque",
     "tables[].renamed_from": "ancien nom de table — déclenche ALTER TABLE RENAME TO",
     "tables[].default_rows": "liste de lignes (tableaux de valeurs dans l'ordre des colonnes), insérées uniquement si la table est vide",
-    "tables[].ensure_rows": "liste de lignes (objets {colonne: valeur}) insérées uniquement si leur clé primaire est absente — vérifié à chaque sync, jamais d'écrasement",
+    "tables[].ensure_rows": "liste de lignes (objets {colonne: valeur}) insérées si leur clé primaire est absente; les lignes existantes ne sont modifiées que pour les colonnes explicitement listées dans ensure_rows_update_columns",
+    "tables[].ensure_rows_update_columns": "liste facultative de colonnes non-PK dont les valeurs des ensure_rows sont réconciliées exactement à chaque sync et comparées par verify; permet de maintenir les defaults sans toucher aux choix actifs",
     "type": "vide = colonne sans type déclaré (affinité BLOB), comme dans le schéma d'origine",
     "tables[].indexes": "index déclaratif {name, columns, unique?} — créé si absent et vérifié à chaque synchronisation",
     "tables[].drop_existing_for_rename": "si true avec renamed_from, supprime la table cible existante puis renomme la source; les données de la source sont conservées",
@@ -2473,6 +2474,7 @@ export default {
       "tables": [
         {
           "name": "customization",
+          "ensure_rows_update_columns": ["default_light", "default_dark"],
           "primary_key": [
             "setting"
           ],
@@ -2535,9 +2537,9 @@ export default {
             },
             {
               "setting": "gradient_style",
-              "default_light": "linear",
-              "default_dark": "radial",
-              "active": "radial"
+              "default_light": "diffuse",
+              "default_dark": "diffuse",
+              "active": "diffuse"
             },
             {
               "setting": "gradient_orientation",
@@ -2547,27 +2549,27 @@ export default {
             },
             {
               "setting": "color1",
-              "default_light": "#FFF4F8",
-              "default_dark": "#070913",
-              "active": "#070913"
+              "default_light": "#F4F8FF",
+              "default_dark": "#04070F",
+              "active": "#04070F"
             },
             {
               "setting": "color2",
-              "default_light": "#7B3FE4",
-              "default_dark": "#13213E",
-              "active": "#13213E"
+              "default_light": "#B9E6FF",
+              "default_dark": "#0B2540",
+              "active": "#0B2540"
             },
             {
               "setting": "color3",
-              "default_light": "#FF8FCF",
-              "default_dark": "#17143A",
-              "active": "#17143A"
+              "default_light": "#BCC4FF",
+              "default_dark": "#1B4E8C",
+              "active": "#1B4E8C"
             },
             {
               "setting": "solid_color",
-              "default_light": "#f8fafc",
-              "default_dark": "#070913",
-              "active": "#070913"
+              "default_light": "#F4F8FF",
+              "default_dark": "#04070F",
+              "active": "#04070F"
             },
             {
               "setting": "font_family",
@@ -2595,9 +2597,9 @@ export default {
             },
             {
               "setting": "widget_gradient_style",
-              "default_light": "radial",
-              "default_dark": "radial",
-              "active": "radial"
+              "default_light": "diffuse",
+              "default_dark": "diffuse",
+              "active": "diffuse"
             },
             {
               "setting": "widget_gradient_orientation",
@@ -2607,21 +2609,21 @@ export default {
             },
             {
               "setting": "widget_background_color1",
-              "default_light": "#070913",
-              "default_dark": "#070913",
-              "active": "#070913"
+              "default_light": "#04070F",
+              "default_dark": "#04070F",
+              "active": "#04070F"
             },
             {
               "setting": "widget_background_color2",
-              "default_light": "#13213E",
-              "default_dark": "#13213E",
-              "active": "#13213E"
+              "default_light": "#0B2540",
+              "default_dark": "#0B2540",
+              "active": "#0B2540"
             },
             {
               "setting": "widget_background_color3",
-              "default_light": "#17143A",
-              "default_dark": "#17143A",
-              "active": "#17143A"
+              "default_light": "#1B4E8C",
+              "default_dark": "#1B4E8C",
+              "active": "#1B4E8C"
             },
             {
               "setting": "widget_solid_color",

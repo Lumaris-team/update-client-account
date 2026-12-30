@@ -141,6 +141,15 @@ index déclarés. Les index sont contrôlés par nom, colonnes et unicité ; une
 définition distante divergente est signalée sans suppression ni remplacement.
 La route de vérification renvoie `missing_indexes` et `mismatched_indexes`.
 
+Les lignes `ensure_rows` remplissent les réglages absents. Une table peut
+déclarer `ensure_rows_update_columns` pour maintenir certaines colonnes de
+référence à l’identique sur les lignes existantes. Seules ces colonnes sont
+modifiées; les valeurs actives et les préférences personnelles restent intactes.
+La vérification signale les valeurs différentes dans `mismatched_rows`, et la
+synchronisation indique les lignes corrigées dans `rows_updated`. La table
+`settings.customization` utilise cette règle pour ses colonnes `default_light`
+et `default_dark`.
+
 Une entrée peut aussi déclarer `renamed_from` pour renommer une table. Si elle
 ajoute explicitement `drop_existing_for_rename: true`, le synchroniseur supprime
 la table cible existante, conserve les lignes de la table source renommée et

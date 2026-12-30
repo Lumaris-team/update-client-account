@@ -131,3 +131,89 @@ test("explicit table replacement drops the stale target and renames the data-bea
     globalThis.fetch = originalFetch;
   }
 });
+
+test("customization seed defaults are reconciled exactly without replacing active preferences", async () => {
+  const originalFetch = globalThis.fetch;
+  const database = schema.databases.find((item) => item.name === "settings")!;
+  const customization = database.tables.find((item) => item.name === "customization") as any;
+  const rows = new Map<string, Record<string, unknown>>([
+    ["gradient_style", {
+      setting: "gradient_style", default_light: "linear", default_dark: "radial",
+      active: "radial", preferences: "custom", older_choice: "linear",
+    }],
+  ]);
+  const queries: string[] = [];
+
+  globalThis.fetch = (async (input, init) => {
+    const url = String(input);
+    if (url.endsWith("/accounts/account/d1/database?per_page=100")) {
+      return Response.json({ success: true, result: [{ name: "settings", uuid: "db-id" }] });
+    }
+    const payload = JSON.parse(String(init?.body || "{}"));
+    const sql = String(payload.sql || "");
+    queries.push(sql);
+    let results: any[] = [];
+    if (sql.includes("pragma_table_info")) {
+      results = customization.columns.map((column: any) => ({
+        name: column.name,
+        notnull: column.nullable === false ? 1 : 0,
+        pk: column.name === "setting" ? 1 : 0,
+      }));
+    } else if (sql.includes("pragma_index_list")) {
+      results = [];
+    } else if (sql.startsWith("SELECT ") && sql.includes('FROM "customization"')) {
+      const setting = String(payload.params?.[0] ?? "");
+      const row = rows.get(setting);
+      if (row) {
+        const selected = sql.slice("SELECT ".length, sql.indexOf(' FROM "customization"'))
+          .split(", ").map((column: string) => column.replaceAll('"', ""));
+        results = [Object.fromEntries(selected.map((column: string) => [column, row[column]]))];
+      }
+    } else if (sql.startsWith("UPDATE \"customization\" SET ")) {
+      const setPart = sql.match(/^UPDATE "customization" SET (.+) WHERE "setting" = \?$/)?.[1];
+      assert.ok(setPart, `unexpected update SQL: ${sql}`);
+      const columns = setPart.split(", ").map((part: string) => part.match(/^"([^"]+)" = \?$/)?.[1]);
+      const setting = String(payload.params?.[columns.length] ?? "");
+      const row = rows.get(setting);
+      assert.ok(row, `update target is missing: ${setting}`);
+      columns.forEach((column: string, index: number) => { row[column] = payload.params[index]; });
+    } else if (sql.startsWith("INSERT OR IGNORE INTO \"customization\"")) {
+      const columns = sql.match(/^INSERT OR IGNORE INTO "customization" \((.+)\) VALUES/)?.[1]
+        .split(", ").map((column: string) => column.replaceAll('"', "")) || [];
+      const row = Object.fromEntries(columns.map((column: string, index: number) => [column, payload.params[index]]));
+      if (!rows.has(String(row.setting))) rows.set(String(row.setting), row);
+    } else {
+      assert.fail(`unexpected D1 SQL: ${sql}`);
+    }
+    return Response.json({ success: true, result: [{ results }] });
+  }) as typeof fetch;
+
+  try {
+    const gradientStyle = customization.ensure_rows.find((row: any) => row.setting === "gradient_style");
+    const color1 = customization.ensure_rows.find((row: any) => row.setting === "color1");
+    const color2 = customization.ensure_rows.find((row: any) => row.setting === "color2");
+    const color3 = customization.ensure_rows.find((row: any) => row.setting === "color3");
+    assert.deepEqual(customization.ensure_rows_update_columns, ["default_light", "default_dark"]);
+    assert.deepEqual([gradientStyle.default_light, gradientStyle.default_dark], ["diffuse", "diffuse"]);
+    assert.deepEqual([color1.default_dark, color2.default_dark, color3.default_dark], ["#04070F", "#0B2540", "#1B4E8C"]);
+
+    const synced = await syncDatabases({ token: "token", accountId: "account", onlyDb: "settings", onlyTable: "customization" });
+    assert.deepEqual(synced.errors, []);
+    assert.equal(rows.get("gradient_style")?.default_light, "diffuse");
+    assert.equal(rows.get("gradient_style")?.default_dark, "diffuse");
+    assert.equal(rows.get("gradient_style")?.active, "radial");
+    assert.equal(rows.get("gradient_style")?.preferences, "custom");
+    assert.equal(synced.rows_updated.length, 1);
+    assert.ok(queries.some((sql) => sql.startsWith('UPDATE "customization" SET')));
+
+    const verified = await verifyDatabases({ token: "token", accountId: "account", onlyDb: "settings", onlyTable: "customization" });
+    assert.deepEqual(verified.missing_rows, []);
+    assert.deepEqual(verified.mismatched_rows, []);
+
+    rows.get("color2")!.default_dark = "#000000";
+    const drift = await verifyDatabases({ token: "token", accountId: "account", onlyDb: "settings", onlyTable: "customization" });
+    assert.ok(drift.mismatched_rows.includes("settings.customization(setting=color2).default_dark"));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

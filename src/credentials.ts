@@ -152,7 +152,8 @@ export async function handleCredentialsRoute(url, method, request, env, fetchImp
       return json(await setStoreSecret({ ...cfEnv, name: seg[2], value: body?.value, fetchImpl }));
     }
     // PUT|DELETE /credentials/<worker>/<secret>
-    if (seg.length === 3 && IDENT.test(seg[1]) && IDENT.test(seg[2])) {
+    // Worker names contain hyphens: match the managed list, not IDENT.
+    if (seg.length === 3 && Object.hasOwn(MANAGED, seg[1]) && IDENT.test(seg[2])) {
       const [worker, name] = [seg[1], seg[2]];
       if (method === "DELETE") {
         return json(await deleteCredential({ ...cfEnv, worker, name, fetchImpl }));
