@@ -2963,7 +2963,7 @@ export default {
               "models_json": "[]",
               "is_builtin": 1,
               "cloudflare_managed": 0,
-              "enabled": 1,
+              "enabled": 0,
               "public_models": 1,
               "gateway_route": ""
             }
