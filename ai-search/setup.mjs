@@ -14,14 +14,14 @@
 // Usage:
 //   CF_API_TOKEN=... SERVICE_TOKEN_ID=... node ai-search/setup.mjs [--status]
 
-const ACCOUNT_ID = "b0982cefacb7dc212f610a593a8cee36";
+const ACCOUNT_ID = "2d6c6979d750f74748ed4f04d1612666";
 const API = "https://api.cloudflare.com/client/v4";
 
 const D1 = {
-  subjects_data: "76bb4641-3e6b-446e-ba44-61471c028dac",
-  learning: "81b6860b-f4e2-44e3-94ae-670ab4c96cbe",
-  timetable: "e90910eb-6dd0-4e5e-a6d9-88cae3759dde",
-  school_data: "6261427c-8962-4c0c-91e0-cb667e8f5f13",
+  subjects_data: "2c406853-0cc5-4107-863f-c1218960c5b9",
+  learning: "507c1b6a-7309-47b1-bb39-d7e176ed525f",
+  timetable: "3d927bc5-ed99-4d32-a3f4-335d3fec70cc",
+  school_data: "6a4bfdd7-861c-4a82-a2d5-04b1b6c14118",
 };
 
 // ---------- Queries ----------
