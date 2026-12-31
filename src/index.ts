@@ -201,7 +201,16 @@ export default {
           // Storage verify via self-call: fresh subrequest budget.
           const storageRes = await selfFetch(env, url.origin, "/storage", "GET");
           const storage = await storageRes.json().catch(() => ({}));
-          return ok({ workers, storage, ai_gateways: resources.ai_gateways, checked_at: new Date().toISOString() });
+          return ok({
+            workers,
+            storage,
+            ai_gateways: resources.ai_gateways,
+            manager: {
+              token_configured: Boolean(cf.token),
+              account_configured: Boolean(cf.accountId),
+            },
+            checked_at: new Date().toISOString(),
+          });
         }
         if (method === "POST") {
           // Dependency order: D1 schema first, worker deploys second. Each
