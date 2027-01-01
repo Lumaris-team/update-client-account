@@ -8,6 +8,8 @@ Les clés des tables ÉcoleDirecte et des chapitres décrivent l’identifiant d
 
 Avant la publication du Worker, `ensureVectorizeIndexes` liste les index du compte, crée celui manquant en 1024 dimensions/cosine et refuse une dimension incompatible. La configuration du Worker contient uniquement le binding et le nom de l’index, sans identifiant Cloudflare d’un autre client.
 
+Le quota de questions des parents n’ajoute aucune table : la règle et les compteurs sont des lignes de `settings.workspace_prefs`. Les échanges de Luma vont uniquement dans l’AI Gateway : `luma_turns` et `luma_messages` restent vides.
+
 L’index local de développement peut être créé avec Wrangler dans `luma-client-worker` :
 
 ```sh

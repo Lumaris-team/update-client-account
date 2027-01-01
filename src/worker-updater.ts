@@ -339,6 +339,7 @@ export function workerMetadata(target: any, wrangler: any, assetToken?: any, set
       type: "service",
       service: binding.service,
       ...(binding.environment ? { environment: binding.environment } : {}),
+      ...(binding.entrypoint ? { entrypoint: binding.entrypoint } : {}),
     });
   }
   for (const binding of wrangler.durable_objects?.bindings || []) {
