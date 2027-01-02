@@ -595,13 +595,14 @@ export default {
         message.ack();
         continue;
       }
-      // Emergency stop: the daily deploy pass is skipped while stopped.
-      if (await isStopped(cf).catch(() => false)) {
-        logInfo("update.queue.skipped", { reason: "account_stopped" });
-        message.ack();
-        continue;
-      }
       try {
+        // A missing/unavailable state store fails closed: the deployment is
+        // retried and never allowed to proceed on an unknown stop state.
+        if (await isStopped(cf)) {
+          logInfo("update.queue.skipped", { reason: "account_stopped" });
+          message.ack();
+          continue;
+        }
         const report = await job("queue-fanout", () => fanOutAll(env, null));
         const failures = Object.values(report).filter((value) => fanoutFailure(value) !== null);
         logInfo("update.queue.done", { failed: failures.length });

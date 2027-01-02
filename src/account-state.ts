@@ -53,8 +53,9 @@ export async function writeAccountState(cf, changes) {
 
 /** A stopped account keeps its data: only its public addresses are closed. */
 export async function isStopped(cf) {
-  try { return (await readAccountState(cf)).stopped === true; }
-  catch { return false; } // new account: the database does not exist yet
+  // An unavailable state store must never permit a deployment. New accounts
+  // with an accessible settings DB and no `stopped` row still resolve false.
+  return (await readAccountState(cf)).stopped === true;
 }
 
 export async function setAccess(configuration, cf, stopped) {

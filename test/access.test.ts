@@ -20,6 +20,8 @@ test("the internal deployment trigger awaits its report instead of running past 
   let legs = 0;
   const env = {
     CONFIGURATION: "{}",
+    CLOUDFLARE_ACCOUNT_TOKEN: "fixture-token",
+    CLOUDFLARE_ACCOUNT_ID: "fixture-account",
     SELF: {
       async fetch() {
         legs++;
@@ -28,17 +30,62 @@ test("the internal deployment trigger awaits its report instead of running past 
       },
     },
   };
-  const response = await updater.fetch(
-    new Request("https://update-client-account/api/internal/all", { method: "POST" }),
-    env,
-    { waitUntil() { waitUntilCalls++; } },
-  );
-  const body = await response.json();
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    const url = String(input);
+    if (url.includes("/d1/database?name=settings")) {
+      return Response.json({ success: true, result: [{ name: "settings", uuid: "settings-db" }] });
+    }
+    if (url.includes("/d1/database/settings-db/query")) {
+      const { sql } = JSON.parse(String(init?.body));
+      return Response.json({ success: true, result: [{ results: sql.startsWith("SELECT") ? [] : [] }] });
+    }
+    return originalFetch(input, init);
+  };
+  let response: Response;
+  try {
+    response = await updater.fetch(
+      new Request("https://update-client-account/api/internal/all", { method: "POST" }),
+      env,
+      { waitUntil() { waitUntilCalls++; } },
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+  const body: any = await response.json();
   assert.equal(response.status, 200);
   assert.equal(body.completed, true);
   assert.equal(legs, 3);
   assert.equal(waitUntilCalls, 0);
 });
+
+test("the queue retries instead of deploying when emergency-stop state is unavailable", async () => {
+  let retries = 0;
+  let acknowledgements = 0;
+  let fanoutCalls = 0;
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => Response.json(
+    { success: false, errors: [{ message: "unavailable" }] },
+    { status: 503 },
+  );
+  try {
+    await updater.queue({ messages: [{
+      body: { job: "all" },
+      ack() { acknowledgements++; },
+      retry() { retries++; },
+    }] }, {
+      CLOUDFLARE_ACCOUNT_TOKEN: "fixture-token",
+      CLOUDFLARE_ACCOUNT_ID: "fixture-account",
+      SELF: { async fetch() { fanoutCalls++; return Response.json({}); } },
+    });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+  assert.equal(retries, 1);
+  assert.equal(acknowledgements, 0);
+  assert.equal(fanoutCalls, 0);
+});
+
 test("only the authentication worker inherits an existing private signing key",()=>{
   const check=(worker,type)=>workerMetadata({worker,mainModule:'index.js'}, {},null,{bindings:[{name:'JWT_SECRET_KEY',type}]}).bindings;
   assert.deepEqual(check("main-client-worker","plain_text"),[]);
