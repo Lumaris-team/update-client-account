@@ -2,6 +2,7 @@ import { updateSingleWorker, auditWorkers, ensureDeclaredGateways, auditResource
 import { syncDatabases, verifyDatabases, schemaWorkItems } from "./database-updater.ts";
 import { inspectSubjectLinks } from "./subjects-sync.ts";
 import { handleCredentialsRoute } from "./credentials.ts";
+import { isStopped, readAccountState, setAccess, writeAccountState } from "./account-state.ts";
 import { fanOutInDependencyOrder, fanoutFailure } from "./fanout.ts";
 import { workerRequestAnalytics } from "./worker-analytics.ts";
 import { logInfo, logWarn, logError, errMsg, job } from "./log.ts";
@@ -174,6 +175,7 @@ export default {
     //   /workers[/<name>]             deploy or audit worker(s)
     //   /storage[/<db>[/<table>]]     verify columns or sync D1 schema
     //   /gateway[/<id>]               AI gateways declared by the repos
+    //   /account, /access             Lumaris Pro, message and emergency stop
     //   /resources[/<type>]           KV, R2, Vectorize, Secrets Store, Workflows, Queues, workers.dev
     // =========================
     const cf = {
@@ -235,11 +237,27 @@ export default {
         }
         if (method === "POST") {
           try {
-            if (a) return ok(await updateSingleWorker(env.CONFIGURATION, a, cf));
+            if (a) return ok(await updateSingleWorker(env.CONFIGURATION, a, { ...cf, stopped: await isStopped(cf) }));
             return ok(await runAll(env, url.origin));
           } catch (e: any) { return err(e.message, 500); }
         }
         return err("Method not allowed", 405);
+      }
+
+      // ---------- /account, /access ----------
+      if ((root === "account" || root === "access") && seg.length === 1) {
+        try {
+          if (root === "account" && method === "GET") return ok(await readAccountState(cf));
+          const input: any = await request.json().catch(() => ({}));
+          if (root === "account" && method === "PUT") {
+            const { stopped: _stopped, ...changes } = input || {};
+            return ok(await writeAccountState(cf, changes));
+          }
+          if (root === "access" && method === "POST" && typeof input?.stopped === "boolean") {
+            return ok(await setAccess(env.CONFIGURATION, cf, input.stopped));
+          }
+          return err("Method not allowed", 405);
+        } catch (e: any) { return err(e.message, 502); }
       }
 
       // ---------- /storage[/<db>[/<table>]] ----------

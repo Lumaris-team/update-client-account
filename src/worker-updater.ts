@@ -236,6 +236,16 @@ function existingBindings(settings) {
   return Array.isArray(bindings) ? bindings : [];
 }
 
+/** Key that signs the temporary access of the Lumaris team. Created once. */
+function ensureAdminSessionKey(repository: any, target: any, previousSettings: any) {
+  if (target.worker !== "admin-client-worker" ||
+      existingBindings(previousSettings).some((binding) => binding.name === "ADMIN_SESSION_KEY" && binding.type === "secret_text")) return;
+  repository.wrangler.secret_texts = [
+    ...(repository.wrangler.secret_texts || []),
+    { name: "ADMIN_SESSION_KEY", text: crypto.randomUUID() + crypto.randomUUID() },
+  ];
+}
+
 export function ensureAIProviderEncryptionKey(repository: any, target: any, previousSettings: any) {
   if (target.worker !== "ai-client-worker" ||
       existingBindings(previousSettings).some((binding) =>
@@ -872,8 +882,9 @@ async function workerExists(target, token, fetchImpl) {
 // Keeps the per-script workers.dev route in sync with wrangler.workers_dev.
 // Without this, a worker created by a bare PUT upload keeps whatever
 // subdomain state Cloudflare defaults to — ed/mega must stay unreachable.
-async function syncWorkerSubdomain(target, wrangler, token, fetchImpl) {
-  const enabled = wrangler.workers_dev !== false;
+async function syncWorkerSubdomain(target, wrangler, token, fetchImpl, stopped = false) {
+  // A stopped account stays closed, except for the worker that can reopen it.
+  const enabled = wrangler.workers_dev !== false && (!stopped || target.worker === "admin-client-worker");
   const endpoint = `${CLOUDFLARE_API}/accounts/${target.accountId}/workers/scripts/${encodeURIComponent(target.worker)}/subdomain`;
   const response = await fetchImpl(endpoint, {
     method: "POST",
@@ -884,6 +895,18 @@ async function syncWorkerSubdomain(target, wrangler, token, fetchImpl) {
     const body = await response.text();
     throw new Error(`Cannot sync workers.dev subdomain for ${target.worker} (${response.status}): ${body.slice(0, 300)}`);
   }
+}
+
+// A script upload does not touch its cron triggers: without this call, a new
+// account would never run its scheduled jobs.
+export async function syncSchedules(target, wrangler, token, fetchImpl) {
+  const crons = wrangler.triggers?.crons;
+  if (!Array.isArray(crons)) return;
+  await requestJson(`${CLOUDFLARE_API}/accounts/${target.accountId}/workers/scripts/${encodeURIComponent(target.worker)}/schedules`, {
+    method: "PUT",
+    headers: { ...cloudflareHeaders(token), "Content-Type": "application/json" },
+    body: JSON.stringify(crons.map((cron) => ({ cron }))),
+  }, fetchImpl);
 }
 
 async function enableWorkerSubdomain(target, token, fetchImpl) {
@@ -986,7 +1009,7 @@ async function deployWorkerViaApi(accountId, token, workerName, modules, metadat
 
 export async function updateWorker(
   target: any,
-  { token, githubToken, accountId, fetchImpl = fetch }: any = {}
+  { token, githubToken, accountId, stopped = false, fetchImpl = fetch }: any = {}
 ) {
   if (!token) throw new Error("CLOUDFLARE_ACCOUNT_TOKEN is not configured");
   target = { ...target, accountId: target.accountId || accountId };
@@ -1018,6 +1041,7 @@ export async function updateWorker(
   // Custom API provider credentials are encrypted inside settings D1. Create
   // one per-account key once, then inherit the write-only binding later.
   ensureAIProviderEncryptionKey(repository, target, previousSettings);
+  ensureAdminSessionKey(repository, target, previousSettings);
   const assets = [...repository.contents.entries()]
     .filter(([path]) => path.startsWith(`${target.assetsDirectory}/`))
     .map(([path, bytes]) => ({ path: path.slice(target.assetsDirectory.length + 1), bytes }));
@@ -1051,7 +1075,8 @@ export async function updateWorker(
     metadata,
     fetchImpl
   );
-  await syncWorkerSubdomain(target, repository.wrangler, token, fetchImpl);
+  await syncWorkerSubdomain(target, repository.wrangler, token, fetchImpl, stopped);
+  await syncSchedules(target, repository.wrangler, token, fetchImpl);
   await syncQueueConsumers(target, repository.wrangler, token, fetchImpl);
   return {
     name: target.name,
@@ -1086,11 +1111,11 @@ export async function updateWorkers(
 export async function updateSingleWorker(
   configuration: any,
   name: string,
-  { token, githubToken, accountId, fetchImpl = fetch }: any = {}
+  { token, githubToken, accountId, stopped = false, fetchImpl = fetch }: any = {}
 ) {
   const target = parseConfiguration(configuration).find((t) => t.name === name);
   if (!target) throw new Error(`Unknown worker '${name}'`);
-  return updateWorker(target, { token, githubToken, accountId, fetchImpl });
+  return updateWorker(target, { token, githubToken, accountId, stopped, fetchImpl });
 }
 
 /**

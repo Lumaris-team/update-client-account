@@ -8,10 +8,10 @@
   "compatibility_flags": ["nodejs_compat"],
 
   "vars": {
-    "CONFIGURATION": "{\"update-client-account\":\"https://github.com/Lumaris-team/update-client-account\",\"ed-client-worker\":\"https://github.com/Lumaris-team/ed-client-worker\",\"mega-client-worker\":\"https://github.com/Lumaris-team/mega-client-worker\",\"authentication-client-worker\":\"https://github.com/Lumaris-team/authentication-client-worker\",\"crons-client-worker\":\"https://github.com/Lumaris-team/crons-client-worker\",\"ai-client-worker\":\"https://github.com/Lumaris-team/ai-client-worker\",\"luma-client-worker\":\"https://github.com/Lumaris-team/luma-client-worker\",\"main-client-worker\":\"https://github.com/Lumaris-team/main-client-worker\",\"lumaquiz-client-worker\":\"https://github.com/Lumaris-team/lumaquiz-client-worker\"}"
+    "CONFIGURATION": "{\"update-client-account\":\"https://github.com/Lumaris-team/update-client-account\",\"ed-client-worker\":\"https://github.com/Lumaris-team/ed-client-worker\",\"mega-client-worker\":\"https://github.com/Lumaris-team/mega-client-worker\",\"authentication-client-worker\":\"https://github.com/Lumaris-team/authentication-client-worker\",\"crons-client-worker\":\"https://github.com/Lumaris-team/crons-client-worker\",\"ai-client-worker\":\"https://github.com/Lumaris-team/ai-client-worker\",\"luma-client-worker\":\"https://github.com/Lumaris-team/luma-client-worker\",\"main-client-worker\":\"https://github.com/Lumaris-team/main-client-worker\",\"lumaquiz-client-worker\":\"https://github.com/Lumaris-team/lumaquiz-client-worker\",\"notifications-client-worker\":\"https://github.com/Lumaris-team/notifications-client-worker\",\"admin-client-worker\":\"https://github.com/Lumaris-team/admin-client-worker\",\"logs-client-worker\":\"https://github.com/Lumaris-team/logs-client-worker\"}"
   },
 
-  // No cron here — the daily redeploy is triggered at 02:00 by the
+  // No cron here — the daily redeploy is triggered at midnight UTC by the
   // `crons-client-worker` through the "lumaris-cron-updater" queue below.
 
   // Internal service bindings — ED_CLIENT gives /subjects access to the
