@@ -142,6 +142,25 @@ export function parseConfiguration(configuration): any {
   });
 }
 
+/** Preserve configured order while placing security dependencies first. */
+export function orderSecurityWorkers(targets: any[]) {
+  const priority = new Map<string, number>([
+    ["security-client-worker", 0],
+    ["authentication-client-worker", 1],
+    ["mega-client-worker", 2],
+    ["main-client-worker", 3],
+  ]);
+  return targets.map((target, index) => ({ target, index }))
+    .sort((a, b) => {
+      const pa = priority.get(a.target.name), pb = priority.get(b.target.name);
+      if (pa === undefined && pb === undefined) return a.index - b.index;
+      if (pa === undefined) return 1;
+      if (pb === undefined) return -1;
+      return pa - pb || a.index - b.index;
+    })
+    .map(({ target }) => target);
+}
+
 function tomlValue(value) {
   const trimmed = value.trim().replace(/,$/, "");
   if (trimmed.startsWith('"') && trimmed.endsWith('"')) return JSON.parse(trimmed);

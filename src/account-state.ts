@@ -24,7 +24,7 @@ async function cloudflare({ token, fetchImpl = fetch }, path, init: any = {}) {
   return body.result;
 }
 
-async function settingsDatabase(cf) {
+export async function settingsDatabase(cf) {
   const list = await cloudflare(cf, `/accounts/${cf.accountId}/d1/database?name=settings`);
   const found = (list || []).find((item) => item.name === "settings");
   if (!found?.uuid) throw new Error("settings_database_missing");

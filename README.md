@@ -62,6 +62,7 @@ le `wrangler.jsonc` du consommateur, ex. :
 
 | Worker | Rôle | Binding côté consommateurs |
 |---|---|---|
+| `security-client-worker` | Contrôles de blocage IP temporaires; aucun compte n'est bloqué | `SECURITY_CLIENT` depuis les Workers auth et MEGA |
 | `ed-client-worker` | Miroirs D1 de notes, devoirs et emploi du temps importés depuis l'appareil | `ED_CLIENT` |
 | `mega-client-worker` | Stockage MEGA interne (fichiers, état applicatif, stats) — aucun fichier utilisateur n'est chargé en mémoire, les téléchargements renvoient des URLs publiques MEGA | `MEGA_CLIENT` |
 | `crons-client-worker` | Worker cron interne : purge D1 des tâches, maintenance et déclenchement quotidien de l'updater à 02:00 | `UPDATER`, `AI_CLIENT`, `TIMETABLE`, `SUBJECTS_DATA`, `settings` |
@@ -149,6 +150,8 @@ La vérification signale les valeurs différentes dans `mismatched_rows`, et la
 synchronisation indique les lignes corrigées dans `rows_updated`. La table
 `settings.customization` utilise cette règle pour ses colonnes `default_light`
 et `default_dark`.
+
+Le déploiement ordonne `security-client-worker` avant `authentication-client-worker`, `mega-client-worker` et `main-client-worker`. Il déclare leurs liaisons, mais ne provisionne pas le secret partagé HMAC: l’API Cloudflare ne permet pas de relire la valeur d’un secret déjà installé, et aucune interface ni base du gestionnaire ne sert de coffre partagé. Installer manuellement la même valeur de `SECURITY_SERVICE_SECRET` dans les trois Workers par le flux secret Cloudflare, puis appliquer la migration D1 du dépôt `security-client-worker`. Avant ces deux étapes, l’authentification échoue fermée et MEGA refuse les requêtes qui portent une IP cliente. La clé ne transite jamais par l’interface d’administration, `CONFIGURATION`, les logs ou Git.
 
 Une entrée peut aussi déclarer `renamed_from` pour renommer une table. Si elle
 ajoute explicitement `drop_existing_for_rename: true`, le synchroniseur supprime
